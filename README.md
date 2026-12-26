@@ -1,4 +1,4 @@
-# vitrine
+# Lume
 
 O agente entrega, você olha e comenta. Uma entrega é uma página web inteira (HTML, CSS, JS, 3D, som) ou um programa para
 abrir. A conversa continua no chat do Claude Code, e o app não precisa estar aberto para o agente trabalhar.
@@ -13,22 +13,23 @@ abrir. A conversa continua no chat do Claude Code, e o app não precisa estar ab
 
 ## Usar
 
-1. Rode `Vitrine-Setup-<versão>.exe`. Ele instala só para o seu usuário e põe um atalho na área de trabalho.
+1. Rode `Lume-Setup-<versão>.exe`. Ele instala só para o seu usuário e põe um atalho na área de trabalho.
 2. Na primeira vez, escolha a pasta das entregas. Pode ser qualquer lugar, e uma só serve para todos os projetos.
 3. Em **Pasta e agente**, no alto da janela, clique em **Copiar instruções do agente** e cole no `CLAUDE.md` do projeto.
 
-O comando `vitrine`, que o agente usa, aparece quando o app abre pela primeira vez. `vitrine --help` mostra tudo.
+O comando `lume`, que o agente usa, aparece quando o app abre pela primeira vez. `lume --help` mostra tudo. O app se chamava
+Vitrine: o comando `vitrine` ainda funciona, e uma pasta daquela época abre como está (nela, `.lume` se chama `.vitrine`).
 
 ## A pasta
 
 ```
-Vitrine/
+Lume/
   <projeto>/
     main/v1/  v2/          a página principal: main.json, com as imagens e as páginas dela
     <entrega>/v1/  v2/     a página inteira de cada versão
     comentarios.md         o que você disse, para ler sem o app
     .comentarios/          o mesmo para o agente, com as imagens
-  .vitrine/                o que você já viu e as capas
+  .lume/                   o que você já viu e as capas
 ```
 
 São arquivos comuns: copie a pasta para outro lugar e abra lá. O mesmo arquivo em várias versões ocupa espaço uma vez só (por
@@ -41,4 +42,4 @@ Cada versão roda isolada: sem acesso aos seus arquivos, ao app ou a outra entre
 ## Desenvolver
 
 `npm install`, `npm start` abre o app do código, `npm test` e `npm run smoke` (o app de verdade, numa janela fora da tela) testam,
-`npm run dist` faz o instalador em `dist/`. `VITRINE_DATA` muda onde o app guarda qual pasta está aberta, e `VITRINE_HOME` a pasta.
+`npm run dist` faz o instalador em `dist/`. `npm run icon` refaz o ícone a partir dos dois desenhos em `assets/`. `LUME_DATA` muda onde o app guarda qual pasta está aberta, e `LUME_HOME` a pasta.

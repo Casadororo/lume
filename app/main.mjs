@@ -1,5 +1,6 @@
 // The app. The window (the shell) shows lists and comments; a delivery runs in a view of its own, in another session,
-// sandboxed, on an origin of its own: entrega://v<n>.<delivery>.<project>.vitrine/. It reaches its own files and the
+// sandboxed, on an origin of its own: entrega://v<n>.<delivery>.<project>.vitrine/ (vitrine was the
+// name of the app, and what a page kept in its storage hangs on this address). It reaches its own files and the
 // network, never the disk, the shell or another delivery.
 import { app, BrowserWindow, WebContentsView, clipboard, dialog, ipcMain, nativeTheme, protocol, session, shell } from "electron";
 import fs from "node:fs";
@@ -12,11 +13,11 @@ import { Store, isName } from "../src/store.mjs";
 import { choose, data, folder } from "../src/where.mjs";
 import { writeCommand } from "./command.mjs";
 
-const here = path.dirname(fileURLToPath(import.meta.url)), QUIET = !!process.env.VITRINE_QUIET;
+const here = path.dirname(fileURLToPath(import.meta.url)), QUIET = !!process.env.LUME_QUIET;
 const privileges = { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true };
-protocol.registerSchemesAsPrivileged([{ scheme: "vitrine", privileges }, { scheme: "entrega", privileges }]);
+protocol.registerSchemesAsPrivileged([{ scheme: "lume", privileges }, { scheme: "entrega", privileges }]);
 fs.mkdirSync(data(), { recursive: true }); app.setPath("userData", data());
-app.setAppUserModelId("vitrine");
+app.setAppUserModelId("vitrine"); // the appId of package.json: with another one Windows would hold two apps
 if (QUIET) app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion"); // a window outside the screen is still drawn
 
 const TYPES = { html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", json: "application/json", map: "application/json", txt: "text/plain; charset=utf-8", md: "text/plain; charset=utf-8", csv: "text/csv; charset=utf-8", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", avif: "image/avif", ico: "image/x-icon", woff2: "font/woff2", woff: "font/woff", ttf: "font/ttf", otf: "font/otf", wasm: "application/wasm", mp3: "audio/mpeg", ogg: "audio/ogg", wav: "audio/wav", m4a: "audio/mp4", mp4: "video/mp4", webm: "video/webm", pdf: "application/pdf", glb: "model/gltf-binary", gltf: "model/gltf+json" };
@@ -73,8 +74,8 @@ function use(dir) {
   return true;
 }
 // A folder with other things in it stays as it is: the deliveries get one of their own inside.
-const home = dir => (Store.is(dir) || !fs.existsSync(dir) || !fs.readdirSync(dir).length ? dir : path.join(dir, "Vitrine"));
-const usual = () => path.join(app.getPath("documents"), "Vitrine");
+const home = dir => (Store.is(dir) || !fs.existsSync(dir) || !fs.readdirSync(dir).length ? dir : path.join(dir, "Lume"));
+const usual = () => { const [now, before] = ["Lume", "Vitrine"].map(n => path.join(app.getPath("documents"), n)); return Store.is(before) && !Store.is(now) ? before : now; };
 
 const drawing = d => path.join(store.own, "capas", d.project, `${d.id}-${d.n}.jpg`);
 
@@ -103,7 +104,7 @@ function go(d) {
   const host = hostOf(now), wc = mine.webContents, same = u => { try { const x = new URL(u); return x.protocol === "entrega:" && x.hostname === host; } catch { return false; } };
   const out = u => { if (/^https?:\/\//i.test(u)) shell.openExternal(u); };
   wc.on("will-navigate", e => { if (!same(e.url)) { e.preventDefault(); out(e.url); } });
-  wc.on("will-frame-navigate", e => { if (!e.isMainFrame && /^(file|vitrine):/i.test(e.url)) e.preventDefault(); });
+  wc.on("will-frame-navigate", e => { if (!e.isMainFrame && /^(file|lume):/i.test(e.url)) e.preventDefault(); });
   wc.setWindowOpenHandler(({ url }) => { if (same(url)) setImmediate(() => { if (view === mine) wc.loadURL(url); }); else out(url); return { action: "deny" }; });
   const moved = () => { if (view === mine) tell("moved", { back: wc.navigationHistory.canGoBack(), page: pageOf(wc.getURL()) }); };
   wc.on("did-navigate", moved); wc.on("did-navigate-in-page", moved);
@@ -142,7 +143,7 @@ const controls = () => ({ color: "#00000000", symbolColor: nativeTheme.shouldUse
 nativeTheme.on("updated", () => { if (win && !win.isDestroyed()) win.setTitleBarOverlay(controls()); });
 
 // Only the shell may ask for these.
-const ask = (name, f) => ipcMain.handle(name, (e, ...a) => { if (!win || e.sender !== win.webContents || !e.senderFrame?.url.startsWith("vitrine://app/")) throw new Error("not for you"); return f(...a); });
+const ask = (name, f) => ipcMain.handle(name, (e, ...a) => { if (!win || e.sender !== win.webContents || !e.senderFrame?.url.startsWith("lume://app/")) throw new Error("not for you"); return f(...a); });
 const known = d => { if (!d || !isName(d.project) || !isName(d.id) || !Number.isInteger(d.n)) throw new Error("no such delivery"); return d; };
 ask("all", () => (store ? { folder: store.root, list: listed(), said: said() } : { folder: null, lost, usual: usual(), exists: Store.is(usual()), list: [], said: {} }));
 ask("start", async other => {
@@ -206,14 +207,14 @@ else {
   app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.on("window-all-closed", () => app.quit());
   app.whenReady().then(() => {
-    protocol.handle("vitrine", own);
+    protocol.handle("lume", own);
     for (const [name, allowed] of [["persist:entregas", ["fullscreen", "pointerLock"]], ["covers", []]]) {
       const pages = session.fromPartition(name); pages.protocol.handle("entrega", delivered);
       pages.setPermissionRequestHandler((_w, p, yes) => yes(allowed.includes(p))); pages.setPermissionCheckHandler((_w, p) => allowed.includes(p));
       if (name === "covers") pages.on("will-download", e => e.preventDefault());
     }
     session.defaultSession.setPermissionRequestHandler((_w, _p, yes) => yes(false));
-    win = new BrowserWindow({ width: 1500, height: 940, minWidth: 860, minHeight: 560, show: false, title: "Vitrine", autoHideMenuBar: true, backgroundColor: nativeTheme.shouldUseDarkColors ? "#2b3130" : "#d8dddc", titleBarStyle: "hidden", titleBarOverlay: controls(), ...(QUIET && { x: -8000, y: 0, skipTaskbar: true, focusable: false }),
+    win = new BrowserWindow({ width: 1500, height: 940, minWidth: 860, minHeight: 560, show: false, title: "Lume", autoHideMenuBar: true, backgroundColor: nativeTheme.shouldUseDarkColors ? "#2b3130" : "#d8dddc", titleBarStyle: "hidden", titleBarOverlay: controls(), ...(QUIET && { x: -8000, y: 0, skipTaskbar: true, focusable: false }),
       webPreferences: { preload: path.join(here, "shell.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } });
     win.removeMenu();
     win.webContents.on("will-navigate", e => e.preventDefault()); win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -223,6 +224,6 @@ else {
     win.on("focus", () => tell("changed"));
     const last = folder(); if (last) { if (fs.existsSync(last)) use(last); else lost = last; }
     if (app.isPackaged && !QUIET) writeCommand();
-    win.loadURL("vitrine://app/index.html");
+    win.loadURL("lume://app/index.html");
   });
 }

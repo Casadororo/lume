@@ -1,6 +1,6 @@
-// Runs beside the page of a delivery. The page gets one thing: vitrine.answer(key, value).
+// Runs beside the page of a delivery. The page gets one thing: lume.answer(key, value).
 const { contextBridge, ipcRenderer } = require("electron");
-contextBridge.exposeInMainWorld("vitrine", { answer: (key, value) => ipcRenderer.send("answer", String(key), value) });
+for (const name of ["lume", "vitrine"]) contextBridge.exposeInMainWorld(name, { answer: (key, value) => ipcRenderer.send("answer", String(key), value) }); // vitrine: the name of before, in pages that exist
 
 let glass;
 const selector = el => {

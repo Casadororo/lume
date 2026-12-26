@@ -1,6 +1,6 @@
 import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { Store, slug } from "../src/store.mjs";
-const tmp = t => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "vitrine-")); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+const tmp = t => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "lume-")); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
 const page = (d, files) => { for (const [f, s] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), s); } return d; };
 const node = f => fs.statSync(f, { bigint: true }).ino;
 
@@ -35,7 +35,7 @@ test("names", () => { assert.equal(slug("Ação: a Página 2!"), "acao-a-pagina-
 test("a page reaches the files of its version and nothing else", t => {
   const s = new Store(tmp(t)); s.deliver({ project: "p", id: "a", title: "A", from: page(tmp(t), { "index.html": "x", "d/é b.txt": "y" }) });
   const f = p => s.file("p", "a", 1, p); assert.ok(f("index.html")); assert.ok(f("d/é b.txt"));
-  for (const p of [".entrega.json", "../../../.vitrine/config.json", "d/../index.html", "d\\é b.txt", "index.html::$DATA", "index.html.", "d", "", "C:/Windows/win.ini"]) assert.equal(f(p), null, p);
+  for (const p of [".entrega.json", "../../../.lume/config.json", "d/../index.html", "d\\é b.txt", "index.html::$DATA", "index.html.", "d", "", "C:/Windows/win.ini"]) assert.equal(f(p), null, p);
 });
 test("the folder can be copied to another place", t => {
   const s = new Store(tmp(t)); s.deliver({ project: "p", id: "a", title: "A", from: page(tmp(t), { "index.html": "x" }) }); s.say("p", { kind: "comment", delivery: "a", version: 1, text: "oi" });

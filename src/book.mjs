@@ -3,7 +3,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 
 export const FILE = "main.json";
-export const GUIDE = `vitrine main <folder>: the main page of the project, which stays and grows. The folder holds main.json, the pictures and
+export const GUIDE = `lume main <folder>: the main page of the project, which stays and grows. The folder holds main.json, the pictures and
 the pages it names. Deliver the whole folder again after each change: the app shows the person what is new or changed in it,
 piece by piece. Only "title" and "chapters" are needed, and every text is plain text (an empty line makes a paragraph).
 
@@ -28,7 +28,7 @@ piece by piece. Only "title" and "chapters" are needed, and every text is plain 
   "decisions": [{ "on": "2026-12-26", "what": "what was decided", "said": "the person's own words", "in": "screens" }]
 }
 
-The person comments on a piece and answers the questions in the app. Read both with vitrine feedback, write what was decided under
+The person comments on a piece and answers the questions in the app. Read both with lume feedback, write what was decided under
 "decisions", and take the question out.`;
 
 const ID = /^[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?$/, PICTURE = /\.(png|jpe?g|webp|gif|avif|svg)$/i, DAY = /^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)?)?$/;

@@ -9,21 +9,21 @@ import { RULES } from "./agent.mjs";
 import { GUIDE } from "./book.mjs";
 import { Store, slug } from "./store.mjs";
 
-const HELP = `vitrine: deliver something for the person to look at, and read what they said about it
+const HELP = `lume: deliver something for the person to look at, and read what they said about it
 
-  vitrine deliver <folder or page.html> --title "..." [options]
+  lume deliver <folder or page.html> --title "..." [options]
       --text "..."       one or two sentences: what it is and what to look at
       --open page.html   the page to open (default index.html; may carry #place or ?query)
       --cover pic.webp   the picture in the list, a file of the delivery or any other
       --id name          the same id again makes a new version (default: from the title)
       --run file         a button that opens this program; the folder may then be left out
       --weight 1         more weight stands higher among what is new
-  vitrine main <folder>  the main page of the project, which stays and grows: chapters, pieces, questions, decisions.
-                         vitrine main --help shows what its main.json holds
-  vitrine feedback       the new comments and answers, then marks them read (--peek does not mark, --all shows every one)
-  vitrine list           what was delivered
-  vitrine open           open the app
-  vitrine rules          the lines a project's CLAUDE.md needs about this
+  lume main <folder>  the main page of the project, which stays and grows: chapters, pieces, questions, decisions.
+                         lume main --help shows what its main.json holds
+  lume feedback       the new comments and answers, then marks them read (--peek does not mark, --all shows every one)
+  lume list           what was delivered
+  lume open           open the app
+  lume rules          the lines a project's CLAUDE.md needs about this
 
   --project name         default: the name of the git repository or folder you are in`;
 
@@ -56,5 +56,5 @@ try {
     spawn(...(process.versions.electron ? [process.execPath, []] : [createRequire(import.meta.url)("electron"), [root]]), { detached: true, stdio: "ignore", env }).unref();
   } else if (what === "rules") {
     console.log(RULES);
-  } else throw new Error(`there is no "${what}". See vitrine --help`);
-} catch (e) { console.error(`vitrine: ${e.message}`); process.exitCode = 1; }
+  } else throw new Error(`there is no "${what}". See lume --help`);
+} catch (e) { console.error(`lume: ${e.message}`); process.exitCode = 1; }

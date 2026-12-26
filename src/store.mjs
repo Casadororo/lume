@@ -4,7 +4,7 @@
 //   <project>/main/v<n>/                          the main page of the project: main.json (see book.mjs) with its pictures and pages
 //   <project>/comentarios.md                      what the person said, to read
 //   <project>/.comentarios/                       the same, one line each, with the pictures and what the agent has read
-//   .vitrine/                                     what was seen, and the pictures the app took for the list
+//   .lume/                                        what was seen, and the pictures the app took for the list (.vitrine in a folder of before)
 // A file that an earlier version already has is a hard link to it, so it takes its room once.
 import fs from "node:fs";
 import path from "node:path";
@@ -15,7 +15,7 @@ import { folder } from "./where.mjs";
 export const MAX_BYTES = 1024 ** 3, MAX_FILES = 20000;
 const NAME = /^[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?$/;
 const TYPES = /^(?:png|jpe?g|webp|gif|avif)$/;
-const SKIP = new Set(["node_modules"]);
+const SKIP = new Set(["node_modules"]), OWN = [".lume", ".vitrine"];
 
 export const slug = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 50).replace(/^-+|-+$/g, "");
 export const isName = s => typeof s === "string" && NAME.test(s);
@@ -27,12 +27,12 @@ const dirs = d => { try { return fs.readdirSync(d, { withFileTypes: true }).filt
 
 export class Store {
   constructor(root = folder()) {
-    if (!root) throw new Error("no folder was chosen yet: open the Vitrine app once and choose where the deliveries live");
-    this.root = path.resolve(root); this.own = path.join(this.root, ".vitrine"); this.heads = new Map(); this.books = new Map();
+    if (!root) throw new Error("no folder was chosen yet: open the Lume app once and choose where the deliveries live");
+    this.root = path.resolve(root); this.own = OWN.map(n => path.join(this.root, n)).find(d => fs.existsSync(d)) || path.join(this.root, OWN[0]); this.heads = new Map(); this.books = new Map();
     fs.mkdirSync(this.own, { recursive: true });
     const about = path.join(this.own, "config.json"); if (!fs.existsSync(about)) fs.writeFileSync(about, JSON.stringify({ format: 1 }) + "\n");
   }
-  static is(dir) { return fs.existsSync(path.join(dir, ".vitrine", "config.json")); }
+  static is(dir) { return OWN.some(n => fs.existsSync(path.join(dir, n, "config.json"))); }
   dir(project, id, n) { return path.join(this.root, project, id, `v${n}`); }
 
   // Where each content already lies, the newest version of this delivery first.
@@ -113,7 +113,7 @@ export class Store {
     named(project, "project"); let book;
     if (main) {
       if (!from || !fs.statSync(from, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`give the folder that holds ${FILE}`);
-      const at = path.join(from, FILE); if (!fs.existsSync(at)) throw new Error(`there is no ${FILE} in ${from}. See vitrine main --help`);
+      const at = path.join(from, FILE); if (!fs.existsSync(at)) throw new Error(`there is no ${FILE} in ${from}. See lume main --help`);
       const have = new Map(Store.files(from)); book = parse(fs.readFileSync(at, "utf8"), f => have.has(f));
       for (const page of pagesOf(book)) { const gone = Store.missing([...have], page); if (gone.length) throw new Error(`${page} names files that are not in the folder: ${gone.slice(0, 8).join(", ")}${gone.length > 8 ? ` and ${gone.length - 8} more` : ""}`); }
       id ||= "main"; title = book.title; text = book.line || ""; cover ||= book.cover && !/\.svg$/i.test(book.cover) ? book.cover : undefined;
