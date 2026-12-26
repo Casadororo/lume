@@ -10,7 +10,7 @@ window.out = { b, n: (await (await fetch("data.json")).json()).n, part: (await (
 localStorage.x = "kept"; vitrine.answer("cor", { pick: 2 });`); fs.writeFileSync(path.join(d, "js/b.js"), "export const b = 5;");
 s.deliver({ project: "p", title: "First <img src=x onerror=alert(1)>", id: "one", from: d }); s.deliver({ project: "p", title: "Other", from: d });
 const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, what) => { for (let i = 0; i < 100; i++) { try { const x = await f(); if (x) return x; } catch { /* not yet */ } await wait(100); } throw new Error("never: " + what); };
-const stop = setTimeout(() => { console.error("smoke: took too long"); app.exit(1); }, 40000);
+const stop = setTimeout(() => { console.error("smoke: took too long"); app.exit(1); }, 50000);
 // Electron says "ready" only when this file has run to its end, so nothing below may be awaited here.
 await import("../app/main.mjs");
 let code = 1;
@@ -43,6 +43,15 @@ let code = 1;
   await js("document.querySelector('#talk textarea').value = 'meio escrito'"); s.deliver({ project: "p", title: "Third", from: d }); await wait(900); assert.equal(await js("document.querySelector('#talk textarea').value"), "meio escrito");
   await view().executeJavaScript("location.href = 'file:///C:/Windows/win.ini'").catch(() => {}); await wait(300); assert.match(view().getURL(), /^entrega:/, "no way to the disk");
   await js("document.querySelector('#bar button').click()"); await until(() => js("document.querySelectorAll('.fresh .piece').length === 2 && document.querySelectorAll('.piece').length === 3"), "one is seen, two are new"); assert.equal(view(), undefined, "the page is closed");
+  // the main page of the project: pieces that change, a comment, an answer, a page of its own
+  const m = path.join(root, "main"), book = text => { fs.mkdirSync(m, { recursive: true }); fs.cpSync(d, m, { recursive: true }); fs.writeFileSync(path.join(m, "main.json"), JSON.stringify({ title: "Main <b>", chapters: [{ id: "a", name: "First", pieces: [{ id: "x", title: "Piece", text, open: "index.html?z=1", before: [{ name: "Old", text: "It was bad" }] }] }, { id: "b", name: "Second", pages: [{ name: "Page", open: "index.html" }] }], questions: [{ id: "q", title: "Which?", options: [{ id: "o1", name: "One" }, { id: "o2", name: "Two" }] }], decisions: [{ on: "2026-12-26", what: "Done", in: "a" }] })); s.deliver({ project: "p", from: m, main: true }); };
+  const press = t => js(`[...document.querySelectorAll('#top button, #home button')].find(b => b.textContent.startsWith(${JSON.stringify(t)})).click()`), has = (q, t) => until(() => js(`[...document.querySelectorAll(${JSON.stringify(q)})].some(e => e.textContent.includes(${JSON.stringify(t)}))`), `${q} with ${t}`);
+  book("now"); await has("#top .sides", "Principal"); await press("Principal"); await has("#chapter .sign", "Main <b>"); assert.equal(await js("document.querySelectorAll('#chapter .tag').length"), 0, "the first time nothing is marked");
+  await press("Two"); await js("document.querySelector('.question .act').click()"); await until(() => s.feedback("p").some(l => l.kind === "choice" && l.value.pick === "o2"), "the answer to the question"); await has(".question .given", "Two");
+  await press("First"); await has(".item h2", "Piece"); await press("Comentar"); await js("{ const t = document.querySelector('.item textarea'); t.value = 'gostei'; t.dispatchEvent(new Event('input')); }"); await js("document.querySelector('.item .talk .act').click()"); await has(".said", "gostei"); assert.equal(s.feedback("p").find(l => l.piece)?.text, "gostei");
+  await js("document.querySelector('.was:last-child').click()"); await has(".words", "It was bad"); book("then"); await has(".item .tag", "Mudou"); await until(() => js("!!document.querySelector('.item .tag.out')"), "it was seen after two seconds"); await has(".words", "then");
+  await js("document.querySelector('.item .say .act').click()"); assert.equal(await until(() => view()?.executeJavaScript("location.search"), "the page of the piece"), "?z=1"); await js("document.querySelector('#bar button').click()"); await until(() => js("document.querySelector('#chapter')?.checkVisibility()"), "back in the chapter"); await has(".item h2", "Piece");
+  await js("dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))"); await has("#chapter .sign", "Second"); await press("Decisões"); await has(".day h3", "Done"); await press("Páginas"); await until(() => js("document.querySelectorAll('.show .glass').length === 1 && document.querySelectorAll('.piece').length === 3 && !document.querySelector('#chapter')"), "the pages again");
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, "data", "pasta.json"), "utf8")).folder, s.root, "the command finds the folder");
   code = 0; console.log("smoke: ok");
 } catch (e) { console.error("smoke:", e); }

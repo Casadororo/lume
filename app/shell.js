@@ -3,7 +3,7 @@ const $ = q => document.querySelector(q);
 // Everything that is shown is put in as text: a title from an agent is never read as HTML.
 const el = (name, props = {}, ...kids) => { const e = document.createElement(name); for (const [k, v] of Object.entries(props)) { if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (k in e && k !== "list") e[k] = v; else if (v != null && v !== false) e.setAttribute(k, v); } e.append(...kids.filter(k => k != null && k !== false)); return e; };
 const fill = (e, ...kids) => e.replaceChildren(...kids.filter(k => k != null && k !== false && k !== ""));
-let all = [], said = {}, home = {}, project = "", at = null, picking = false, pick = null, wide = false, page = { back: false }, shown = "";
+let all = [], said = {}, home = {}, project = "", at = null, picking = false, pick = null, wide = false, page = { back: false }, shown = "", view = "";
 const ICONS = { left: "M15 5l-7 7 7 7", back: "M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2", again: "M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6", folder: "M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" };
 const icon = name => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICONS[name]); s.append(p); return s; };
 const tool = (name, title, onclick) => el("button", { className: "bare icon", title, "aria-label": title, onclick }, icon(name));
@@ -33,6 +33,7 @@ async function paintFor(d) {
   if (!paints.has(src)) { const i = new Image(); i.src = src; try { await i.decode(); paints.set(src, paintOf(i)); } catch { return; } }
   if (!shown || shown === keyOf(d)) paint(paints.get(src));
 }
+async function paintWith(src, mine) { if (!paints.has(src)) { const i = new Image(); i.src = src; try { await i.decode(); paints.set(src, paintOf(i)); } catch { return; } } if (mine()) paint(paints.get(src)); }
 
 // The title is lettered to fill its board, as a sign painter does: the lines are cut where the words allow it, each one is made wider or narrower, and only then larger or smaller.
 function cuts(words, each, gap) {
@@ -63,10 +64,12 @@ const sign = text => { const h = el("h2", { className: "sign" }, text); h.datase
 function letterAll() { for (const h of document.querySelectorAll(".sign")) { const label = h.closest(".label"); letter(h, label ? Math.max(64, Math.min(label.clientHeight * .58, label.clientHeight - 126 - Math.min(130, label.querySelector("p")?.scrollHeight || 0))) : 260); } }
 
 function rail() {
-  const names = [...new Set(all.map(d => d.project))].sort(), news = p => all.filter(d => d.isNew && (!p || d.project === p)).length;
-  const row = (p, name) => el("button", { "aria-current": project === p ? "page" : null, onclick: () => { project = p; shown = ""; draw(); $("#home").scrollTop = 0; } }, name, news(p) ? el("span", { className: "count", title: "Ainda não vistas" }, String(news(p))) : null);
+  const names = [...new Set(all.map(d => d.project))].sort(), main = mainNow(), pages = all.filter(d => !d.main && (!scope() || d.project === scope())), news = p => all.filter(d => !p || d.project === p).reduce((n, d) => n + (d.main ? waiting(d) : d.isNew ? 1 : 0), 0);
+  const side = (v, name, n) => el("button", { "aria-pressed": String(sight() === v), onclick: () => { if (sight() === v) return; view = v; draw(); $("#home").scrollTop = 0; } }, name, n ? el("span", { className: "count", title: "Para você ver" }, String(n)) : null);
+  const row = (p, name) => el("button", { "aria-current": project === p ? "page" : null, onclick: () => { project = p; shown = ""; view = ""; draw(); $("#home").scrollTop = 0; } }, name, news(p) ? el("span", { className: "count", title: "Ainda não vistas" }, String(news(p))) : null);
   const item = (text, f, title) => el("button", { title, onclick: () => { $("#menu").hidePopover(); f(); } }, text);
   fill($("#top"), el("h1", {}, "Vitrine"), el("nav", { "aria-label": "Projetos" }, ...(names.length > 1 ? [row("", "Todos"), ...names.map(p => row(p, p))] : [])),
+    main && pages.length ? el("div", { className: "sides", role: "group", "aria-label": "O que mostrar" }, side("main", "Principal", waiting(main)), side("pages", "Páginas", pages.filter(d => d.isNew).length)) : null,
     home.folder ? el("button", { className: "bare", popovertarget: "menu" }, "Pasta e agente") : null,
     home.folder ? el("div", { id: "menu", popover: "auto" }, item("Copiar instruções do agente", async () => { await app.rules(); note("Instruções copiadas. Cole no CLAUDE.md do projeto."); }), item("Abrir a pasta", () => app.show(), home.folder), item("Trocar de pasta", () => start(true))) : null);
 }
@@ -101,11 +104,17 @@ function piece(d) {
   e.dataset.key = keyOf(d); return e;
 }
 
+// A project may have a main page beside its deliveries. It is what one sees first, unless a delivery is waiting.
+const scope = () => project || (new Set(all.map(d => d.project)).size === 1 ? all[0].project : ""), mainNow = () => (scope() ? all.find(d => d.main && d.project === scope()) : null);
+const answerTo = (d, id) => (said[d.project] || []).find(l => l.kind === "choice" && l.delivery === d.id && l.key === id), waiting = d => (d.isNew ? 1 : Object.keys(d.marks).length) + d.questions.filter(q => !answerTo(d, q)).length;
+function sight() { const pages = all.filter(d => !d.main && (!scope() || d.project === scope())); if (!mainNow()) return "pages"; if (!pages.length) return "main"; return view ||= pages.some(d => d.isNew) ? "pages" : "main"; }
+
 let order = [];
 function draw() {
-  rail(); const mine = all.filter(d => !project || d.project === project), fresh = mine.filter(d => d.isNew).sort((a, b) => b.weight - a.weight || b.at.localeCompare(a.at)), old = mine.filter(d => !d.isNew), wall = $("#home");
+  rail(); if (home.folder && sight() === "main") { order = []; drawMain(mainNow()); return; } leaveMain();
+  const mine = all.filter(d => !d.main && (!project || d.project === project)), fresh = mine.filter(d => d.isNew).sort((a, b) => b.weight - a.weight || b.at.localeCompare(a.at)), old = mine.filter(d => !d.isNew), wall = $("#home");
   if (!home.folder) { fill(wall, welcome()); letterAll(); paintFor(null); return; }
-  if (!all.length) { fill(wall, el("div", { className: "empty" }, sign("Nada foi entregue ainda"), el("p", {}, "No alto da janela, em “Pasta e agente”, copie as instruções do agente e cole no CLAUDE.md do seu projeto. A partir daí, o que o agente entregar aparece aqui sozinho. O comando que ele usa:"), el("code", {}, 'vitrine deliver pasta-da-pagina --title "O que é"'))); letterAll(); paintFor(null); return; }
+  if (!mine.length) { fill(wall, el("div", { className: "empty" }, sign("Nada foi entregue ainda"), el("p", {}, "No alto da janela, em “Pasta e agente”, copie as instruções do agente e cole no CLAUDE.md do seu projeto. A partir daí, o que o agente entregar aparece aqui sozinho. O comando que ele usa:"), el("code", {}, 'vitrine deliver pasta-da-pagina --title "O que é"'))); letterAll(); paintFor(null); return; }
   order = [...fresh, ...old]; const d = order.find(x => keyOf(x) === shown) || order[0], several = order.length > 1; shown = keyOf(d);
   const shelf = (name, list, className, ...more) => (list.length && several ? el("section", { className: "shelf" }, el("header", {}, el("h2", {}, name), ...more), el("div", { className }, ...list.map(piece))) : null);
   fill(wall, el("section", { className: several ? "show" : "show alone" }, ...hero(d)),
@@ -113,8 +122,8 @@ function draw() {
   letterAll(); paintFor(d);
 }
 addEventListener("keydown", e => {
-  if (at || !order.length || !home.folder || e.ctrlKey || e.altKey || e.metaKey || document.querySelector("#menu:popover-open")) return; const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!step) return;
-  const next = order[order.findIndex(d => keyOf(d) === shown) + step]; if (!next) return; e.preventDefault(); document.querySelector(`.piece[data-key="${keyOf(next)}"] .pic`)?.focus({ focusVisible: true, preventScroll: true }); put(next);
+  if (at || !home.folder || e.target.matches?.("textarea, select, input") || e.ctrlKey || e.altKey || e.metaKey || document.querySelector("#menu:popover-open")) return; const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!step) return;
+  if (sight() === "main") { stepChapter(step); return; } const next = order[order.findIndex(d => keyOf(d) === shown) + step]; if (!next) return; e.preventDefault(); document.querySelector(`.piece[data-key="${keyOf(next)}"] .pic`)?.focus({ focusVisible: true, preventScroll: true }); put(next);
 });
 document.fonts.load("800 40px Archivo").then(letterAll); let wideness = 0; addEventListener("resize", () => { cancelAnimationFrame(wideness); wideness = requestAnimationFrame(letterAll); });
 
@@ -130,43 +139,43 @@ async function travel(from, change) {
 }
 const say = text => $("#stage").replaceChildren(el("p", {}, text));
 
-async function enter(d, n, from) {
-  at = { project: d.project, id: d.id, n }; picking = false; pick = null; page = { back: false }; shown = keyOf(d); paintFor(d); const mine = at, src = n === d.n && srcOf(d);
+async function enter(d, n, from, open) {
+  at = { project: d.project, id: d.id, n, ...(open && { page: open.open, name: open.name }) }; picking = false; pick = null; page = { back: false }; if (!d.main) { shown = keyOf(d); paintFor(d); } const mine = at, src = !d.main && n === d.n && srcOf(d);
   const there = travel(from, () => { document.body.classList.add("in"); $("#room").hidden = false; const cover = src ? el("img", { src, alt: "" }) : null; fill($("#stage"), cover); bar(); talk(); return cover; });
   if (!await app.go(at)) { await there; say("Esta versão não existe mais."); return; }
   await there; if (at !== mine) return; place(); await app.reveal(); load();
 }
 async function leave() {
   at = null; picking = false; await app.leave(); take(await app.all());
-  await travel($("#stage img"), () => { document.body.classList.remove("in"); $("#room").hidden = true; draw(); return $("#home").scrollTop > 200 ? document.querySelector(`.piece[data-key="${shown}"] .pic img`) : $(".glass img"); });
+  await travel($("#stage img"), () => { document.body.classList.remove("in"); $("#room").hidden = true; draw(); return sight() === "main" ? null : $("#home").scrollTop > 200 ? document.querySelector(`.piece[data-key="${shown}"] .pic img`) : $(".glass img"); });
 }
 
 const current = () => all.find(x => at && x.project === at.project && x.id === at.id);
 function bar() {
   const d = current(); if (!d) return;
   const last = d.versions.at(-1).n;
-  fill($("#bar"), el("button", { className: "bare home", onclick: leave }, icon("left"), "Todas as entregas"),
-    el("h2", { title: d.text }, d.versions.find(v => v.n === at.n)?.title || d.title),
-    d.versions.length > 1 ? el("select", { "aria-label": "Versão", onchange: e => enter(d, +e.target.value) }, ...[...d.versions].reverse().map(v => el("option", { value: v.n, selected: v.n === at.n }, `Versão ${v.n}${v.n === last ? " (atual)" : ""}, ${when(v.at)}`))) : null,
+  fill($("#bar"), el("button", { className: "bare home", onclick: leave }, icon("left"), sight() === "main" ? "Principal" : "Todas as entregas"),
+    el("h2", { title: d.main ? d.title : d.text }, at.name || d.versions.find(v => v.n === at.n)?.title || d.title),
+    d.versions.length > 1 && !d.main ? el("select", { "aria-label": "Versão", onchange: e => enter(d, +e.target.value) }, ...[...d.versions].reverse().map(v => el("option", { value: v.n, selected: v.n === at.n }, `Versão ${v.n}${v.n === last ? " (atual)" : ""}, ${when(v.at)}`))) : null,
     page.back ? tool("back", "Voltar à página anterior", () => app.back()) : null, tool("again", "Recarregar a página", () => { $("#stage").replaceChildren(); place(); app.again(); }), tool("folder", "Abrir a pasta desta versão", () => app.show(at)),
     d.run && at.n === last ? el("button", { className: "act", onclick: () => run(d) }, "Executar") : null,
     el("button", { "aria-pressed": String(!wide), onclick: () => { wide = !wide; $("#room").classList.toggle("wide", wide); bar(); } }, wide ? "Mostrar comentários" : "Esconder comentários"));
 }
 
 function talk() {
-  const box = $("#talk"), kept = box.querySelector("textarea")?.value || "", l = (said[at.project] || []).filter(x => x.delivery === at.id).reverse();
+  const box = $("#talk"), kept = box.querySelector("textarea")?.value || "", l = (said[at.project] || []).filter(x => x.delivery === at.id && x.kind !== "choice" && !x.piece && (!at.page || x.page?.split(/[?#]/)[0] === at.page.split(/[?#]/)[0])).reverse();
   const area = el("textarea", { value: kept, placeholder: pick ? "O que você achou deste ponto?" : "O que você achou?", "aria-label": "Comentário", onkeydown: e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) save(); } });
   const save = async () => { if (!area.value.trim()) { area.focus(); return; } if (await app.comment(area.value)) { area.value = ""; pick = null; await load(); note("Comentário guardado para o agente"); } };
   fill(box, el("div", { className: "write" }, picking ? el("p", { className: "hint" }, "Clique no ponto da página que você quer comentar. Esc cancela.") : null, pick ? (pick.image ? el("img", { src: pick.image, alt: "O ponto escolhido" }) : el("p", { className: "hint" }, `Ponto escolhido${pick.near ? `: ${pick.near}` : ""}`)) : null, area,
       el("div", { className: "row" }, el("button", { onclick: () => { pick = null; picking = !picking; app.pick(picking); talk(); } }, picking ? "Cancelar" : pick ? "Escolher outro ponto" : "Apontar na página"), el("button", { className: "act", onclick: save }, "Comentar"))),
     l.length ? el("ol", {}, ...l.map(x => el("li", {}, x.kind === "answer" ? el("p", {}, `${x.key}: ${typeof x.value === "string" ? x.value : JSON.stringify(x.value)}`) : el("p", {}, x.text), x.shot ? el("img", { src: `shot/${at.project}/${x.shot}`, alt: "O ponto comentado", loading: "lazy" }) : null,
-      el("div", { className: "from" }, `${x.kind === "answer" ? "resposta na página, " : ""}versão ${x.version}, ${x.read ? "lido pelo agente" : "ainda não lido"}`, x.kind === "comment" && !x.read ? el("button", { className: "bare", onclick: async () => { await app.remove(at.project, x.id); load(); } }, "Apagar") : null)))) : el("ol", {}, el("li", { className: "hint" }, "Nenhum comentário nesta entrega. O agente lê o que você escrever aqui quando você pedir no chat.")));
+      el("div", { className: "from" }, `${x.kind === "answer" ? "resposta na página, " : ""}versão ${x.version}, ${x.read ? "lido pelo agente" : "ainda não lido"}`, x.kind === "comment" && !x.read ? el("button", { className: "bare", onclick: async () => { await app.remove(at.project, x.id); load(); } }, "Apagar") : null)))) : el("ol", {}, el("li", { className: "hint" }, `Nenhum comentário nesta ${at.page ? "página" : "entrega"}. O agente lê o que você escrever aqui quando você pedir no chat.`)));
 }
 
 const place = () => { if (at) { const { x, y, width, height } = $("#stage").getBoundingClientRect(); app.place({ x, y, width, height, round: !wide }); } };
 new ResizeObserver(place).observe($("#stage"));
 // Only what changed is drawn again, so a delivery that arrives does not take the words you are writing.
-let last = ""; const take = s => { const was = new Set(all.filter(d => d.isNew).map(d => keyOf(d) + d.n)); last = JSON.stringify(s) + JSON.stringify(at); all = s.list; said = s.said; home = s; if (project && !all.some(d => d.project === project)) project = ""; if (!document.hasFocus() && all.some(d => d.isNew && !was.has(keyOf(d) + d.n))) shown = ""; };
+let last = ""; const take = s => { const was = new Set(all.filter(d => d.isNew).map(d => keyOf(d) + d.n)); last = JSON.stringify(s) + JSON.stringify(at); all = s.list; said = s.said; home = s; for (const [k] of books) if (!all.some(d => d.main && k.startsWith(`${keyOf(d)}/`))) books.delete(k); if (project && !all.some(d => d.project === project)) project = ""; if (!document.hasFocus() && all.some(d => d.isNew && !was.has(keyOf(d) + d.n))) shown = ""; };
 async function load() { const s = await app.all(); if (JSON.stringify(s) + JSON.stringify(at) === last) return; take(s); if (at && !home.folder) { leave(); return; } if (at) { bar(); const f = document.activeElement?.matches?.("#talk textarea"); talk(); if (f) $("#talk textarea").focus(); } else draw(); }
 app.on("changed", load);
 app.on("moved", p => { page = p; if (at) bar(); });

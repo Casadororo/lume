@@ -41,3 +41,22 @@ test("the folder can be copied to another place", t => {
   const s = new Store(tmp(t)); s.deliver({ project: "p", id: "a", title: "A", from: page(tmp(t), { "index.html": "x" }) }); s.say("p", { kind: "comment", delivery: "a", version: 1, text: "oi" });
   const to = path.join(tmp(t), "copy"); fs.cpSync(s.root, to, { recursive: true }); const c = new Store(to); assert.equal(c.list()[0].title, "A"); assert.equal(c.take("p").length, 1); assert.equal(s.take("p").length, 1);
 });
+const PNG = "not a real picture", bookOf = more => ({ title: "Jogo", line: "Um jogo", chapters: [{ id: "telas", name: "Telas", pieces: [{ id: "hud", title: "O HUD", text: "Agora", picture: "img/hud.png", open: "hud.html#a", before: [{ name: "Antes", text: "Saiu" }] }] }], ...more });
+const mainOf = (d, b) => page(d, { "main.json": JSON.stringify(b), "img/hud.png": PNG, "hud.html": "x" });
+test("a main page is one delivery with its pieces, and a piece changes with its words or its picture", t => {
+  const s = new Store(tmp(t)), d = mainOf(tmp(t), bookOf()), give = () => s.deliver({ project: "p", from: d, main: true }), marks = n => s.book("p", "main", n).marks.hud;
+  assert.deepEqual(give(), { project: "p", id: "main", n: 1, same: false }); assert.equal(give().same, true); const [l] = s.list(); assert.equal(l.main, true); assert.equal(l.open, null); assert.equal(l.title, "Jogo");
+  mainOf(d, bookOf({ line: "Outra" })); give(); assert.equal(marks(2), marks(1), "the piece is the same"); page(d, { "img/hud.png": "another" }); give(); assert.notEqual(marks(3), marks(2), "its picture is another");
+  assert.equal(s.book("p", "main", 1).book.chapters[0].pieces[0].open, "hud.html#a"); s.deliver({ project: "p", id: "a", title: "A", from: page(tmp(t), { "index.html": "x" }) }); assert.equal(s.book("p", "a", 1), null);
+});
+test("a mistake in main.json is answered with its place, and nothing is delivered", t => {
+  const s = new Store(tmp(t)), no = (b, why) => assert.throws(() => s.deliver({ project: "p", from: mainOf(tmp(t), b), main: true }), why);
+  no(bookOf({ titel: "x" }), /has "titel", which nobody reads/); no({ title: "x", chapters: [{ id: "A b", name: "x" }] }, /chapters\[A b\]\.id is "A b"/); no({ title: "x" }, /needs "chapters"/); no([], /has to be/);
+  no(bookOf({ cover: "img/none.png" }), /not in the folder: img\/none\.png/); no(bookOf({ cover: "../hud.png" }), /not in the folder/); no(bookOf({ decisions: [{ on: "ontem", what: "x", in: "nada" }] }), /decisions\[0\]\.on is "ontem"[\s\S]*names a chapter/);
+  no(bookOf({ questions: [{ id: "q", title: "?" }, { id: "q", title: "?" }] }), /two questions are called q/); assert.throws(() => s.deliver({ project: "p", from: tmp(t), main: true }), /no main\.json/); assert.deepEqual(s.list(), []);
+});
+test("an answer to a question counts once, also when it changes, and says its names", t => {
+  const s = new Store(tmp(t)); s.deliver({ project: "p", from: mainOf(tmp(t), bookOf({ questions: [{ id: "cor", title: "Qual cor?", options: [{ id: "a", name: "Azul" }, { id: "b", name: "Verde" }] }] })), main: true });
+  const say = (kind, o) => s.say("p", { kind, delivery: "main", version: 1, ...o }); say("choice", { key: "cor", value: { pick: "a", name: "Azul" }, text: "" }); say("choice", { key: "cor", value: { pick: "b", name: "Verde" }, text: "mais vivo" }); say("comment", { piece: "hud", text: "bom" });
+  const l = s.take("p"), w = s.words("p", l); assert.equal(l.length, 2); assert.match(w, /answered "Qual cor\?" \(question cor\): Verde \(option b\)\n    mais vivo/); assert.match(w, /comment on "O HUD" \(piece hud\): bom/); assert.match(fs.readFileSync(path.join(s.root, "p", "comentarios.md"), "utf8"), /Resposta a “Qual cor\?”: Verde\. mais vivo/);
+});

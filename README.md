@@ -4,8 +4,12 @@ O agente entrega, você olha e comenta. Uma entrega é uma página web inteira (
 abrir. A conversa continua no chat do Claude Code, e o app não precisa estar aberto para o agente trabalhar.
 
 - **Desde a última vez que você olhou:** o que é novo ou mudou vem primeiro, grande, e a parede toma a cor dele. As setas ← e → passam para o próximo.
+- **Duas visões de cada projeto:** em **Páginas**, as entregas avulsas, para olhar uma vez. Em **Principal**, a página que fica e
+  cresce: os capítulos, cada peça com as versões de antes e o motivo de terem saído, as perguntas que esperam você e as decisões
+  com as suas palavras. Só o que mudou desde a sua última visita aparece marcado.
 - **Versões:** cada entrega é uma cópia congelada. As antigas continuam abrindo.
-- **Comentário no ponto:** clique num lugar da página e escreva. O agente recebe o texto, o lugar e a imagem.
+- **Comentário no ponto:** clique num lugar da página e escreva. O agente recebe o texto, o lugar e a imagem. Na Principal, o
+  comentário fica na peça, e a resposta a uma pergunta é um clique.
 
 ## Usar
 
@@ -20,6 +24,7 @@ O comando `vitrine`, que o agente usa, aparece quando o app abre pela primeira v
 ```
 Vitrine/
   <projeto>/
+    main/v1/  v2/          a página principal: main.json, com as imagens e as páginas dela
     <entrega>/v1/  v2/     a página inteira de cada versão
     comentarios.md         o que você disse, para ler sem o app
     .comentarios/          o mesmo para o agente, com as imagens

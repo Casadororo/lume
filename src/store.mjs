@@ -1,6 +1,7 @@
 // The store is a folder anyone can read without the app:
 //   <project>/<delivery>/v<n>/                    the page of version n, whole, as it was delivered
 //   <project>/<delivery>/v<n>/.entrega.json       its title and text, and { path: sha256 }
+//   <project>/main/v<n>/                          the main page of the project: main.json (see book.mjs) with its pictures and pages
 //   <project>/comentarios.md                      what the person said, to read
 //   <project>/.comentarios/                       the same, one line each, with the pictures and what the agent has read
 //   .vitrine/                                     what was seen, and the pictures the app took for the list
@@ -8,6 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
+import { FILE, marksOf, pagesOf, parse } from "./book.mjs";
 import { folder } from "./where.mjs";
 
 export const MAX_BYTES = 1024 ** 3, MAX_FILES = 20000;
@@ -26,7 +28,7 @@ const dirs = d => { try { return fs.readdirSync(d, { withFileTypes: true }).filt
 export class Store {
   constructor(root = folder()) {
     if (!root) throw new Error("no folder was chosen yet: open the Vitrine app once and choose where the deliveries live");
-    this.root = path.resolve(root); this.own = path.join(this.root, ".vitrine"); this.heads = new Map();
+    this.root = path.resolve(root); this.own = path.join(this.root, ".vitrine"); this.heads = new Map(); this.books = new Map();
     fs.mkdirSync(this.own, { recursive: true });
     const about = path.join(this.own, "config.json"); if (!fs.existsSync(about)) fs.writeFileSync(about, JSON.stringify({ format: 1 }) + "\n");
   }
@@ -98,13 +100,29 @@ export class Store {
     const { files, ...rest } = v; rest.count = Object.keys(files).length; this.heads.set(k, rest); return rest;
   }
 
-  // from: a folder, one page, or nothing when there is only something to run.
-  deliver({ project, id, title, text = "", from, open, cover, run, weight = 0, now = new Date() }) {
-    named(project, "project"); id = named(id || slug(title || ""), "id");
+  // The main page of version n, and for each of its pieces the word that says what it is now.
+  book(project, id, n) {
+    const k = `${project}/${id}/${n}`; if (this.books.has(k)) return this.books.get(k);
+    const v = this.head(project, id, n)?.main && this.version(project, id, n); if (!v) return null;
+    let made = null; try { const book = parse(fs.readFileSync(path.join(this.dir(project, id, n), FILE), "utf8"), f => Object.hasOwn(v.files, f)); made = { book, marks: marksOf(book, f => v.files[f]) }; } catch { /* changed by hand, and it does not hold together any more */ }
+    this.books.set(k, made); return made;
+  }
+
+  // from: a folder, one page, or nothing when there is only something to run. main: the folder is the main page of the project.
+  deliver({ project, id, title, text = "", from, open, cover, run, weight = 0, main = false, now = new Date() }) {
+    named(project, "project"); let book;
+    if (main) {
+      if (!from || !fs.statSync(from, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`give the folder that holds ${FILE}`);
+      const at = path.join(from, FILE); if (!fs.existsSync(at)) throw new Error(`there is no ${FILE} in ${from}. See vitrine main --help`);
+      const have = new Map(Store.files(from)); book = parse(fs.readFileSync(at, "utf8"), f => have.has(f));
+      for (const page of pagesOf(book)) { const gone = Store.missing([...have], page); if (gone.length) throw new Error(`${page} names files that are not in the folder: ${gone.slice(0, 8).join(", ")}${gone.length > 8 ? ` and ${gone.length - 8} more` : ""}`); }
+      id ||= "main"; title = book.title; text = book.line || ""; cover ||= book.cover && !/\.svg$/i.test(book.cover) ? book.cover : undefined;
+    } id = named(id || slug(title || ""), "id");
     if (!title?.trim()) throw new Error("a delivery needs a title");
     if (!from && !run) throw new Error("nothing to deliver: give a folder, a page or --run");
     let files = [];
-    if (from) {
+    if (main) files = Store.files(from);
+    else if (from) {
       const st = fs.statSync(from, { throwIfNoEntry: false }); if (!st) throw new Error(`there is no ${from}`);
       if (st.isFile()) { files = [[path.basename(from), path.resolve(from)]]; open ||= path.basename(from); }
       else { files = Store.files(from); open ||= "index.html"; }
@@ -117,8 +135,8 @@ export class Store {
     const inside = cover && new Map(files).get(cover.replaceAll("\\", "/")), picture = cover ? inside || cover : null;
     if (picture && (!/\.(png|jpe?g|webp|gif|avif)$/i.test(picture) || !fs.existsSync(picture))) throw new Error(`the cover ${cover} is no picture that exists`);
     const covered = picture && fs.readFileSync(picture), at = this.known(project, id);
-    const meta = { title: title.trim(), text: text.trim(), open: from ? open : null, run: run || null, weight: Number(weight) || 0,
-      cover: covered ? { hash: hashOf(covered), type: path.extname(picture).slice(1).toLowerCase() } : null, files: {} };
+    const meta = { title: title.trim(), text: text.trim(), open: from && !main ? open : null, run: run || null, weight: Number(weight) || 0,
+      cover: covered ? { hash: hashOf(covered), type: path.extname(picture).slice(1).toLowerCase() } : null, ...(main && { main: true }), files: {} };
     const part = path.join(this.own, "chegando", randomUUID()); fs.mkdirSync(part, { recursive: true });
     try {
       for (const [r, f] of files) { const bytes = fs.readFileSync(f), hash = hashOf(bytes); meta.files[r] = hash; Store.place(bytes, hash, path.join(part, r), at); }
@@ -162,9 +180,9 @@ export class Store {
   // Every word that stands, with `read` where the agent has seen it. A removed one is left out, and of an answer only the last counts.
   feedback(project) {
     const lines = this.lines(project), seen = this.read(project), gone = new Set(lines.filter(l => l.kind === "removed").map(l => l.ref)), last = new Map();
-    const key = l => [l.delivery, l.version, l.key].join("\n");
-    lines.forEach((l, i) => { if (l.kind === "answer") last.set(key(l), i); });
-    return lines.map((l, i) => ({ ...l, read: i < seen, i })).filter(l => (l.kind === "comment" && !gone.has(l.id)) || (l.kind === "answer" && last.get(key(l)) === l.i)).map(({ i: _i, ...l }) => l);
+    const key = l => [l.kind, l.delivery, l.kind === "choice" || l.version, l.key].join("\n"), given = l => l.kind === "answer" || l.kind === "choice";
+    lines.forEach((l, i) => { if (given(l)) last.set(key(l), i); });
+    return lines.map((l, i) => ({ ...l, read: i < seen, i })).filter(l => (l.kind === "comment" && !gone.has(l.id)) || (given(l) && last.get(key(l)) === l.i)).map(({ i: _i, ...l }) => l);
   }
   // The new words, marked as read. The mark is the count that was read here, so a word said meanwhile stays new.
   take(project, { peek = false } = {}) {
@@ -174,10 +192,16 @@ export class Store {
   }
   shot(project, name) { return isName(project) && /^[0-9a-f-]{36}\.png$/.test(name) ? path.join(this.talk(project), name) : null; }
 
+  // On the main page a comment stands at a piece, and a choice answers a question. Their names, as they were in that version.
+  named(project, l) {
+    const book = l.piece || l.kind === "choice" ? this.book(project, l.delivery, l.version)?.book : null;
+    return l.kind === "choice" ? book?.questions.find(q => q.id === l.key)?.title || l.key : l.piece ? book?.chapters.flatMap(c => c.pieces).find(p => p.id === l.piece)?.title || l.piece : "";
+  }
+
   // comentarios.md, for a person who opens the folder. It is written again from the lines each time.
   write(project) {
     const l = this.feedback(project).reverse(), one = t => String(t).replaceAll("\n", "\n  ");
-    const text = l.map(x => `- ${x.at.slice(0, 16).replace("T", " ")} UTC, ${this.head(project, x.delivery, x.version)?.title || x.delivery}, versão ${x.version}${x.read ? ", lido pelo agente" : ""}\n\n  ${x.kind === "answer" ? `Resposta na página, ${one(x.key)}: ${one(JSON.stringify(x.value))}` : one(x.text)}\n${x.shot ? `\n  ![o ponto comentado](.comentarios/${x.shot})\n` : ""}`).join("\n");
+    const text = l.map(x => `- ${x.at.slice(0, 16).replace("T", " ")} UTC, ${this.head(project, x.delivery, x.version)?.title || x.delivery}, versão ${x.version}${x.read ? ", lido pelo agente" : ""}\n\n  ${x.kind === "answer" ? `Resposta na página, ${one(x.key)}: ${one(JSON.stringify(x.value))}` : x.kind === "choice" ? `Resposta a “${this.named(project, x)}”: ${one([x.value?.name, x.text].filter(Boolean).join(". "))}` : `${x.piece ? `Sobre “${this.named(project, x)}”: ` : ""}${one(x.text)}`}\n${x.shot ? `\n  ![o ponto comentado](.comentarios/${x.shot})\n` : ""}`).join("\n");
     fs.writeFileSync(path.join(this.root, project, "comentarios.md"), `# Comentários\n\nEste arquivo é escrito pelo app: mudar aqui não muda o comentário.\n\n${text}`);
   }
 
@@ -187,6 +211,8 @@ export class Store {
     return items.map(l => {
       const head = `[${l.delivery} v${l.version}] ${title(l.delivery, l.version)}${l.page ? `, ${l.page}` : ""}`;
       if (l.kind === "answer") return `${head}\n  answer given in the page, ${l.key}: ${JSON.stringify(l.value)}`;
+      if (l.kind === "choice") return `${head}\n  the person answered "${this.named(project, l)}" (question ${l.key}): ${l.value ? `${l.value.name} (option ${l.value.pick})` : "none of the options"}${l.text ? `\n    ${l.text.replaceAll("\n", "\n    ")}` : ""}`;
+      if (l.piece) return `${head}\n  comment on "${this.named(project, l)}" (piece ${l.piece}): ${l.text.replaceAll("\n", "\n    ")}`;
       const at = l.where ? `\n  at: ${l.where.selector}${l.where.near ? `, near "${l.where.near}"` : ""} (${Math.round(l.where.x)},${Math.round(l.where.y)} of ${l.where.width}x${l.where.height})` : "";
       return `${head}\n  comment: ${l.text.replaceAll("\n", "\n    ")}${at}${l.shot ? `\n  picture: ${this.shot(project, l.shot)}` : ""}`;
     }).join("\n\n");

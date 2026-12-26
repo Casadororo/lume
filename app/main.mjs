@@ -44,20 +44,21 @@ function delivered(request) {
   let p = pathOf(url); if (!p || p.endsWith("/")) p += "index.html";
   const f = store.file(d.project, d.id, d.n, p); return f ? send(f, type(p), request, { "cache-control": "no-cache" }) : none();
 }
-const SHELL = new Set(["index.html", "shell.js", "shell.css", "archivo.woff2"]);
+const SHELL = new Set(["index.html", "shell.js", "shell.css", "main-view.js", "main-view.css", "archivo.woff2"]);
 function own(request) {
-  const url = new URL(request.url), p = pathOf(url), [kind, name, ext, n] = p.split("/");
+  const url = new URL(request.url), p = pathOf(url), [kind, name, ext, n, ...rest] = p.split("/");
   if (SHELL.has(p)) return send(path.join(here, p), type(p), request, { "cache-control": "no-store" });
   if (!store) return none();
   try {
     if (kind === "cover") { const f = store.cover(name, ext, +n); return f ? send(f, type(f), request) : none(); }
     if (kind === "shot" && store.shot(name, ext)) return send(store.shot(name, ext), "image/png", request);
+    if (kind === "file") { const f = store.file(name, ext, +n, rest.join("/")); return f && type(f).startsWith("image/") ? send(f, type(f), request) : none(); } // the pictures of a main page
     if (kind === "drawn" && isName(name) && isName(ext) && /^\d+$/.test(n)) return send(drawing({ project: name, id: ext, n }), "image/jpeg", request);
   } catch { /* not here */ }
   return none();
 }
 
-// The open folder, and in it the last version of each delivery that was opened.
+// The open folder, and in it the last version of each delivery that was opened. seen.main has, for each main page, the word of each piece that was seen (see marksOf).
 let store = null, seen = {}, watcher = null, soon, lost = "";
 const STATE = () => path.join(store.own, "visto.json");
 const remember = () => { fs.writeFileSync(`${STATE()}.part`, JSON.stringify(seen)); fs.renameSync(`${STATE()}.part`, STATE()); };
@@ -79,15 +80,24 @@ const drawing = d => path.join(store.own, "capas", d.project, `${d.id}-${d.n}.jp
 
 let win, view, now, picked, ready;
 const tell = (what, data) => { if (win && !win.isDestroyed()) win.webContents.send(what, data); };
-const listed = () => store.list().map(d => ({ ...d, isNew: (seen[`${d.project}/${d.id}`] || 0) < d.n, first: !seen[`${d.project}/${d.id}`], drawn: fs.existsSync(drawing(d)) }));
+const listed = () => store.list().map(d => (d.main ? { ...d, ...news(d) } : { ...d, isNew: (seen[`${d.project}/${d.id}`] || 0) < d.n, first: !seen[`${d.project}/${d.id}`], drawn: fs.existsSync(drawing(d)) }));
+// What is new in a main page, piece by piece. The first time all of it is, so nothing is marked.
+function news(d) {
+  const b = store.book(d.project, d.id, d.n), was = seen.main?.[`${d.project}/${d.id}`]; if (!b) return { broken: true, marks: {}, questions: [] };
+  return { isNew: !was, marks: was ? Object.fromEntries(Object.entries(b.marks).filter(([id, word]) => was[id] !== word).map(([id]) => [id, was[id] ? "changed" : "new"])) : {}, questions: b.book.questions.map(q => q.id) };
+}
+function saw(d, ids) {
+  const b = store.book(d.project, d.id, store.list().find(x => x.project === d.project && x.id === d.id)?.n); if (!b) return; const k = `${d.project}/${d.id}`, was = ((seen.main ||= {})[k] ||= {}); let some = false;
+  for (const id of ids || Object.keys(b.marks)) if (Object.hasOwn(b.marks, id) && was[id] !== b.marks[id]) { was[id] = b.marks[id]; some = true; } if (some) remember();
+}
 const said = () => Object.fromEntries([...new Set(store.list().map(d => d.project))].map(p => [p, store.feedback(p)]));
 
 function leave() { picked = null; if (view) { const v = view; view = null; now = null; win.contentView.removeChildView(v); v.webContents.close(); } }
 
 function go(d) {
-  const v = store.head(d.project, d.id, d.n); if (!v) return false;
-  leave(); seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); remember();
-  if (!v.open) return true;
+  const v = store.head(d.project, d.id, d.n), open = v?.main ? d.page : v?.open; if (!v || (v.main && !(typeof open === "string" && store.file(d.project, d.id, d.n, open.split(/[?#]/)[0])))) return false;
+  leave(); if (!v.main) { seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); remember(); }
+  if (!open) return true;
   now = { project: d.project, id: d.id, n: d.n };
   const mine = view = new WebContentsView({ webPreferences: { partition: "persist:entregas", preload: path.join(here, "delivery.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } });
   const host = hostOf(now), wc = mine.webContents, same = u => { try { const x = new URL(u); return x.protocol === "entrega:" && x.hostname === host; } catch { return false; } };
@@ -103,7 +113,7 @@ function go(d) {
   win.contentView.addChildView(mine); mine.setBounds({ x: 0, y: 0, width: 0, height: 0 });
   // its cover stands in its place until the page has something to show
   mine.setVisible(false); ready = Promise.race([new Promise(y => wc.once("dom-ready", () => setTimeout(y, 80))), new Promise(y => setTimeout(y, 1500))]);
-  wc.loadURL(`entrega://${host}/${v.open}`);
+  wc.loadURL(`entrega://${host}/${open}`);
   return true;
 }
 
@@ -141,10 +151,21 @@ ask("start", async other => {
   if (!use(dir)) return `Não consegui usar esta pasta. ${lost}`;
   choose(store.root); tell("changed"); drawCovers(); return `Pasta aberta: ${store.root}`;
 });
-ask("show", d => { if (store) shell.openPath(d ? store.dir(known(d).project, d.id, d.n) : store.root); });
+ask("show", d => { if (store && !QUIET) shell.openPath(d ? store.dir(known(d).project, d.id, d.n) : store.root); });
 ask("rules", () => clipboard.writeText(RULES));
 ask("go", d => go(known(d)));
 ask("leave", () => leave());
+ask("book", d => { const b = store.book(known(d).project, d.id, d.n); if (b && !seen.main?.[`${d.project}/${d.id}`]) saw(d); return b?.book || null; });
+ask("saw", (d, ids) => { saw(known(d), Array.isArray(ids) ? ids.map(String) : null); });
+// Words about a piece of the main page, and the answer to one of its questions.
+ask("comment-piece", (d, piece, text) => {
+  text = String(text).trim().slice(0, 8000); if (!text || !Object.hasOwn(store.book(known(d).project, d.id, d.n)?.marks || {}, piece)) return false;
+  store.say(d.project, { kind: "comment", delivery: d.id, version: d.n, piece, text }); return true;
+});
+ask("choose", (d, question, pick, text) => {
+  const q = store.book(known(d).project, d.id, d.n)?.book.questions.find(x => x.id === question), o = q?.options.find(x => x.id === pick); text = String(text || "").trim().slice(0, 8000); if (!q || (!o && !text)) return false;
+  store.say(d.project, { kind: "choice", delivery: d.id, version: d.n, key: q.id, value: o ? { pick: o.id, name: o.name } : null, text }); return true;
+});
 ask("reveal", async () => { const mine = view; await ready; if (mine && view === mine) mine.setVisible(true); });
 ask("back", () => { if (view?.webContents.navigationHistory.canGoBack()) view.webContents.navigationHistory.goBack(); });
 ask("again", () => view?.webContents.reload());

@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { RULES } from "./agent.mjs";
+import { GUIDE } from "./book.mjs";
 import { Store, slug } from "./store.mjs";
 
 const HELP = `vitrine: deliver something for the person to look at, and read what they said about it
@@ -17,6 +18,8 @@ const HELP = `vitrine: deliver something for the person to look at, and read wha
       --id name          the same id again makes a new version (default: from the title)
       --run file         a button that opens this program; the folder may then be left out
       --weight 1         more weight stands higher among what is new
+  vitrine main <folder>  the main page of the project, which stays and grows: chapters, pieces, questions, decisions.
+                         vitrine main --help shows what its main.json holds
   vitrine feedback       the new comments and answers, then marks them read (--peek does not mark, --all shows every one)
   vitrine list           what was delivered
   vitrine open           open the app
@@ -35,10 +38,11 @@ try {
   const { values: o, positionals: [what, from, ...more] } = parseArgs({ allowPositionals: true, options: {
     title: { type: "string" }, text: { type: "string" }, open: { type: "string" }, cover: { type: "string" }, id: { type: "string" }, run: { type: "string" },
     weight: { type: "string" }, project: { type: "string" }, peek: { type: "boolean" }, all: { type: "boolean" }, help: { type: "boolean", short: "h" } } });
-  if (o.help || !what) console.log(HELP);
+  if (what === "main" && (o.help || !from)) console.log(GUIDE);
+  else if (o.help || !what) console.log(HELP);
   else if (more.length) throw new Error(`one folder at a time, and words with spaces in quotes: ${more.join(" ")}`);
-  else if (what === "deliver") {
-    const d = new Store().deliver({ ...o, project: project(o.project), from });
+  else if (what === "deliver" || what === "main") {
+    const d = new Store().deliver({ ...o, project: project(o.project), from, main: what === "main" });
     console.log(d.same ? `Nothing changed: ${d.project}/${d.id} is still version ${d.n}` : `Delivered: ${d.project}/${d.id}, version ${d.n}`);
   } else if (what === "feedback") {
     const s = new Store(), p = project(o.project), l = o.all ? s.feedback(p) : s.take(p, { peek: o.peek });
