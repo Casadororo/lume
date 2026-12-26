@@ -1,0 +1,194 @@
+// The store is a folder anyone can read without the app:
+//   <project>/<delivery>/v<n>/                    the page of version n, whole, as it was delivered
+//   <project>/<delivery>/v<n>/.entrega.json       its title and text, and { path: sha256 }
+//   <project>/comentarios.md                      what the person said, to read
+//   <project>/.comentarios/                       the same, one line each, with the pictures and what the agent has read
+//   .vitrine/                                     what was seen, and the pictures the app took for the list
+// A file that an earlier version already has is a hard link to it, so it takes its room once.
+import fs from "node:fs";
+import path from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { folder } from "./where.mjs";
+
+export const MAX_BYTES = 1024 ** 3, MAX_FILES = 20000;
+const NAME = /^[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?$/;
+const TYPES = /^(?:png|jpe?g|webp|gif|avif)$/;
+const SKIP = new Set(["node_modules"]);
+
+export const slug = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 50).replace(/^-+|-+$/g, "");
+export const isName = s => typeof s === "string" && NAME.test(s);
+const named = (s, what) => { if (!isName(s)) throw new Error(`${what}: "${s}" is no name. Use small letters, digits and "-", at most 50`); return s; };
+
+const json = f => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+const hashOf = bytes => createHash("sha256").update(bytes).digest("hex");
+const dirs = d => { try { return fs.readdirSync(d, { withFileTypes: true }).filter(e => e.isDirectory() && isName(e.name)).map(e => e.name); } catch { return []; } };
+
+export class Store {
+  constructor(root = folder()) {
+    if (!root) throw new Error("no folder was chosen yet: open the Vitrine app once and choose where the deliveries live");
+    this.root = path.resolve(root); this.own = path.join(this.root, ".vitrine"); this.heads = new Map();
+    fs.mkdirSync(this.own, { recursive: true });
+    const about = path.join(this.own, "config.json"); if (!fs.existsSync(about)) fs.writeFileSync(about, JSON.stringify({ format: 1 }) + "\n");
+  }
+  static is(dir) { return fs.existsSync(path.join(dir, ".vitrine", "config.json")); }
+  dir(project, id, n) { return path.join(this.root, project, id, `v${n}`); }
+
+  // Where each content already lies, the newest version of this delivery first.
+  known(project, id) {
+    const at = new Map(), add = (p, i) => { for (const n of this.versions(p, i).reverse()) for (const [r, h] of Object.entries(this.version(p, i, n)?.files || {})) if (!at.has(h)) at.set(h, path.join(this.dir(p, i, n), r)); };
+    add(project, id); for (const p of dirs(this.root)) for (const i of dirs(path.join(this.root, p))) if (p !== project || i !== id) add(p, i);
+    return at;
+  }
+  // Puts one file of a new version in its place: a link to the same content, or a copy of it.
+  static place(bytes, hash, to, at) {
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    const old = at.get(hash);
+    if (old) try { if (hashOf(fs.readFileSync(old)) === hash) { fs.linkSync(old, to); return; } } catch { /* gone, or a disk without links: a copy does */ }
+    fs.writeFileSync(to, bytes, { mode: 0o444 }); at.set(hash, to);
+  }
+
+  // Every file of a folder, "/"-separated. Names with a dot in front (.git, .env), node_modules and links stay out.
+  static files(dir) {
+    const out = []; let bytes = 0;
+    const walk = (d, rel) => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        if (e.name.startsWith(".") || SKIP.has(e.name)) continue;
+        const f = path.join(d, e.name), r = rel ? `${rel}/${e.name}` : e.name;
+        if (e.isDirectory()) walk(f, r);
+        else if (e.isFile()) {
+          bytes += fs.statSync(f).size; out.push([r, f]);
+          if (out.length > MAX_FILES) throw new Error(`more than ${MAX_FILES} files under ${dir}: deliver only the folder of the page`);
+          if (bytes > MAX_BYTES) throw new Error(`more than 1 GB under ${dir}: deliver only the folder of the page`);
+        }
+      }
+    };
+    walk(dir, ""); return out;
+  }
+
+  // What the page names beside itself and the delivery does not have.
+  static missing(files, open) {
+    const at = new Map(files), page = at.get(open); if (!page || !/\.html?$/i.test(open)) return [];
+    const text = fs.readFileSync(page, "utf8").replace(/<!--[\s\S]*?-->/g, "").replace(/(<script\b[^>]*>)[\s\S]*?<\/script>/gi, "$1"), gone = new Set();
+    for (const [, u] of text.matchAll(/<(?:script|img|link|source|video|audio|iframe)\b[^>]*?\s(?:src|href)\s*=\s*["']([^"']+)["']/gi)) {
+      if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(u) || u.includes("${")) continue;
+      let p = u.split(/[?#]/)[0]; try { p = decodeURIComponent(p); } catch { /* as written */ }
+      p = p.startsWith("/") ? p.slice(1) : path.posix.normalize(path.posix.join(path.posix.dirname(open), p));
+      if (p && !at.has(p)) gone.add(u);
+    }
+    return [...gone];
+  }
+
+  versions(project, id) {
+    if (!isName(project) || !isName(id)) return [];
+    try { return fs.readdirSync(path.join(this.root, project, id)).map(f => /^v([1-9]\d*)$/.exec(f)).filter(m => m && fs.existsSync(path.join(this.root, project, id, m[0], ".entrega.json"))).map(m => +m[1]).sort((a, b) => a - b); } catch { return []; }
+  }
+  version(project, id, n) { return isName(project) && isName(id) && Number.isInteger(n) ? json(path.join(this.dir(project, id, n), ".entrega.json")) : null; }
+
+  // A file of a version, or null: nothing outside the folder of that version, and nothing with a dot in front.
+  file(project, id, n, p) {
+    if (!isName(project) || !isName(id) || !Number.isInteger(n) || /[\\:\0]/.test(p) || p.split("/").some(x => !x || x.startsWith(".") || /[. ]$/.test(x))) return null;
+    try { const dir = fs.realpathSync(this.dir(project, id, n)), f = fs.realpathSync(path.join(dir, p)); return f.startsWith(dir + path.sep) && fs.statSync(f).isFile() ? f : null; } catch { return null; }
+  }
+  cover(project, id, n) { const c = isName(project) && isName(id) && this.head(project, id, n)?.cover; return c && TYPES.test(c.type) ? path.join(this.dir(project, id, n), `.capa.${c.type}`) : null; }
+
+  // A version without its files, which can be thousands. It never changes, so it is read once.
+  head(project, id, n) {
+    const k = `${project}/${id}/${n}`; if (this.heads.has(k)) return this.heads.get(k);
+    const v = this.version(project, id, n); if (!v) return null;
+    const { files, ...rest } = v; rest.count = Object.keys(files).length; this.heads.set(k, rest); return rest;
+  }
+
+  // from: a folder, one page, or nothing when there is only something to run.
+  deliver({ project, id, title, text = "", from, open, cover, run, weight = 0, now = new Date() }) {
+    named(project, "project"); id = named(id || slug(title || ""), "id");
+    if (!title?.trim()) throw new Error("a delivery needs a title");
+    if (!from && !run) throw new Error("nothing to deliver: give a folder, a page or --run");
+    let files = [];
+    if (from) {
+      const st = fs.statSync(from, { throwIfNoEntry: false }); if (!st) throw new Error(`there is no ${from}`);
+      if (st.isFile()) { files = [[path.basename(from), path.resolve(from)]]; open ||= path.basename(from); }
+      else { files = Store.files(from); open ||= "index.html"; }
+      open = open.replaceAll("\\", "/");
+      if (!files.some(([r]) => r === open.split(/[?#]/)[0])) throw new Error(`the delivery has no ${open}: name the page with --open`);
+      const gone = Store.missing(files, open.split(/[?#]/)[0]);
+      if (gone.length) throw new Error(`the page names files that are not in the delivery: ${gone.slice(0, 8).join(", ")}${gone.length > 8 ? ` and ${gone.length - 8} more` : ""}`);
+    }
+    if (run) { run = path.resolve(run); if (!fs.existsSync(run)) throw new Error(`there is nothing to run at ${run}`); }
+    const inside = cover && new Map(files).get(cover.replaceAll("\\", "/")), picture = cover ? inside || cover : null;
+    if (picture && (!/\.(png|jpe?g|webp|gif|avif)$/i.test(picture) || !fs.existsSync(picture))) throw new Error(`the cover ${cover} is no picture that exists`);
+    const covered = picture && fs.readFileSync(picture), at = this.known(project, id);
+    const meta = { title: title.trim(), text: text.trim(), open: from ? open : null, run: run || null, weight: Number(weight) || 0,
+      cover: covered ? { hash: hashOf(covered), type: path.extname(picture).slice(1).toLowerCase() } : null, files: {} };
+    const part = path.join(this.own, "chegando", randomUUID()); fs.mkdirSync(part, { recursive: true });
+    try {
+      for (const [r, f] of files) { const bytes = fs.readFileSync(f), hash = hashOf(bytes); meta.files[r] = hash; Store.place(bytes, hash, path.join(part, r), at); }
+      const last = this.versions(project, id).at(-1), before = last && this.version(project, id, last);
+      if (before) { const { at: _a, n: _n, ...rest } = before; if (JSON.stringify(rest) === JSON.stringify(meta)) return { project, id, n: last, same: true }; }
+      if (covered) fs.writeFileSync(path.join(part, `.capa.${meta.cover.type}`), covered);
+      fs.mkdirSync(path.join(this.root, project, id), { recursive: true });
+      for (let n = (last || 0) + 1, tries = 0; ; ) {
+        // a folder never replaces one that is there: of two deliveries at once, the second takes the next number
+        if (fs.existsSync(this.dir(project, id, n))) { n++; continue; }
+        fs.writeFileSync(path.join(part, ".entrega.json"), JSON.stringify({ n, at: now.toISOString(), ...meta }, null, 1));
+        try { fs.renameSync(part, this.dir(project, id, n)); return { project, id, n, same: false }; }
+        catch (e) { if (fs.existsSync(this.dir(project, id, n))) continue; if (++tries > 20) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); } // an antivirus may hold a new file for a moment
+      }
+    } finally { fs.rmSync(part, { recursive: true, force: true }); }
+  }
+
+  list() {
+    const out = [];
+    for (const project of dirs(this.root)) for (const id of dirs(path.join(this.root, project))) {
+      const all = this.versions(project, id).map(n => this.head(project, id, n)).filter(Boolean), v = all.at(-1); if (!v) continue;
+      out.push({ project, id, ...v, versions: all.map(({ n, at, title }) => ({ n, at, title })) });
+    }
+    return out.sort((a, b) => b.at.localeCompare(a.at));
+  }
+
+  // ---- what the person says ----
+  talk(project) { return path.join(this.root, named(project, "project"), ".comentarios"); }
+  lines(project) {
+    named(project, "project");
+    try { return fs.readFileSync(path.join(this.talk(project), "tudo.jsonl"), "utf8").split("\n").filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return {}; } }); } catch { return []; }
+  }
+  say(project, item) {
+    named(project, "project");
+    const line = { id: randomUUID(), at: new Date().toISOString(), ...item };
+    fs.mkdirSync(this.talk(project), { recursive: true });
+    fs.appendFileSync(path.join(this.talk(project), "tudo.jsonl"), JSON.stringify(line) + "\n"); this.write(project);
+    return line;
+  }
+  read(project) { return +(json(path.join(this.talk(project), "lidos")) || 0); }
+  // Every word that stands, with `read` where the agent has seen it. A removed one is left out, and of an answer only the last counts.
+  feedback(project) {
+    const lines = this.lines(project), seen = this.read(project), gone = new Set(lines.filter(l => l.kind === "removed").map(l => l.ref)), last = new Map();
+    const key = l => [l.delivery, l.version, l.key].join("\n");
+    lines.forEach((l, i) => { if (l.kind === "answer") last.set(key(l), i); });
+    return lines.map((l, i) => ({ ...l, read: i < seen, i })).filter(l => (l.kind === "comment" && !gone.has(l.id)) || (l.kind === "answer" && last.get(key(l)) === l.i)).map(({ i: _i, ...l }) => l);
+  }
+  // The new words, marked as read. The mark is the count that was read here, so a word said meanwhile stays new.
+  take(project, { peek = false } = {}) {
+    const count = this.lines(project).length, fresh = this.feedback(project).filter(l => !l.read);
+    if (!peek && count) { fs.writeFileSync(path.join(this.talk(project), "lidos"), String(count)); this.write(project); }
+    return fresh;
+  }
+  shot(project, name) { return isName(project) && /^[0-9a-f-]{36}\.png$/.test(name) ? path.join(this.talk(project), name) : null; }
+
+  // comentarios.md, for a person who opens the folder. It is written again from the lines each time.
+  write(project) {
+    const l = this.feedback(project).reverse(), one = t => String(t).replaceAll("\n", "\n  ");
+    const text = l.map(x => `- ${x.at.slice(0, 16).replace("T", " ")} UTC, ${this.head(project, x.delivery, x.version)?.title || x.delivery}, versão ${x.version}${x.read ? ", lido pelo agente" : ""}\n\n  ${x.kind === "answer" ? `Resposta na página, ${one(x.key)}: ${one(JSON.stringify(x.value))}` : one(x.text)}\n${x.shot ? `\n  ![o ponto comentado](.comentarios/${x.shot})\n` : ""}`).join("\n");
+    fs.writeFileSync(path.join(this.root, project, "comentarios.md"), `# Comentários\n\nEste arquivo é escrito pelo app: mudar aqui não muda o comentário.\n\n${text}`);
+  }
+
+  // The feedback as text, for the agent and for the clipboard.
+  words(project, items) {
+    const titles = new Map(); const title = (id, n) => { const k = id + n; if (!titles.has(k)) titles.set(k, this.head(project, id, n)?.title || id); return titles.get(k); };
+    return items.map(l => {
+      const head = `[${l.delivery} v${l.version}] ${title(l.delivery, l.version)}${l.page ? `, ${l.page}` : ""}`;
+      if (l.kind === "answer") return `${head}\n  answer given in the page, ${l.key}: ${JSON.stringify(l.value)}`;
+      const at = l.where ? `\n  at: ${l.where.selector}${l.where.near ? `, near "${l.where.near}"` : ""} (${Math.round(l.where.x)},${Math.round(l.where.y)} of ${l.where.width}x${l.where.height})` : "";
+      return `${head}\n  comment: ${l.text.replaceAll("\n", "\n    ")}${at}${l.shot ? `\n  picture: ${this.shot(project, l.shot)}` : ""}`;
+    }).join("\n\n");
+  }
+}

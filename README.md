@@ -1,0 +1,39 @@
+# vitrine
+
+O agente entrega, você olha e comenta. Uma entrega é uma página web inteira (HTML, CSS, JS, 3D, som) ou um programa para
+abrir. A conversa continua no chat do Claude Code, e o app não precisa estar aberto para o agente trabalhar.
+
+- **Desde a última vez que você olhou:** o que é novo ou mudou vem primeiro.
+- **Versões:** cada entrega é uma cópia congelada. As antigas continuam abrindo.
+- **Comentário no ponto:** clique num lugar da página e escreva. O agente recebe o texto, o lugar e a imagem.
+
+## Usar
+
+1. Rode `Vitrine-Setup-<versão>.exe`. Ele instala só para o seu usuário e põe um atalho na área de trabalho.
+2. Na primeira vez, escolha a pasta das entregas. Pode ser qualquer lugar, e uma só serve para todos os projetos.
+3. Clique em **Copiar instruções do agente** e cole no `CLAUDE.md` do projeto.
+
+O comando `vitrine`, que o agente usa, aparece quando o app abre pela primeira vez. `vitrine --help` mostra tudo.
+
+## A pasta
+
+```
+Vitrine/
+  <projeto>/
+    <entrega>/v1/  v2/     a página inteira de cada versão
+    comentarios.md         o que você disse, para ler sem o app
+    .comentarios/          o mesmo para o agente, com as imagens
+  .vitrine/                o que você já viu e as capas
+```
+
+São arquivos comuns: copie a pasta para outro lugar e abra lá. O mesmo arquivo em várias versões ocupa espaço uma vez só (por
+isso eles são somente leitura), mas uma cópia da pasta ou a nuvem guardam cada um inteiro. Arquivos com ponto na frente
+(`.env`, `.git`) e `node_modules` não entram na entrega. Para apagar uma entrega, apague a pasta dela.
+
+Cada versão roda isolada: sem acesso aos seus arquivos, ao app ou a outra entrega. Ela pode usar a internet. O botão
+**Executar** abre um programa de verdade, sem isolamento: é o que o agente mandou abrir, e o caminho aparece ao passar o mouse.
+
+## Desenvolver
+
+`npm install`, `npm start` abre o app do código, `npm test` e `npm run smoke` (o app de verdade, numa janela fora da tela) testam,
+`npm run dist` faz o instalador em `dist/`. `VITRINE_DATA` muda onde o app guarda qual pasta está aberta, e `VITRINE_HOME` a pasta.

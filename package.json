@@ -1,0 +1,52 @@
+{
+  "name": "vitrine",
+  "version": "1.0.0",
+  "description": "Where an agent delivers and a person looks: whole web pages, versions and comments",
+  "private": true,
+  "type": "module",
+  "main": "app/main.mjs",
+  "bin": {
+    "vitrine": "src/cli.mjs"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/store.test.mjs test/cli.test.mjs",
+    "smoke": "electron test/smoke.mjs",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "vitrine",
+  "build": {
+    "appId": "vitrine",
+    "productName": "Vitrine",
+    "asar": false,
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "app/**",
+      "src/**",
+      "package.json"
+    ],
+    "electronLanguages": [
+      "pt-BR",
+      "en-US"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Vitrine-Setup-${version}.exe",
+      "createDesktopShortcut": true,
+      "include": "assets/installer.nsh",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}
