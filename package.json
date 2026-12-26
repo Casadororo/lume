@@ -1,6 +1,6 @@
 {
   "name": "vitrine",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Where an agent delivers and a person looks: whole web pages, versions and comments",
   "private": true,
   "type": "module",

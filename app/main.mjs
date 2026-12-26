@@ -1,7 +1,7 @@
 // The app. The window (the shell) shows lists and comments; a delivery runs in a view of its own, in another session,
 // sandboxed, on an origin of its own: entrega://v<n>.<delivery>.<project>.vitrine/. It reaches its own files and the
 // network, never the disk, the shell or another delivery.
-import { app, BrowserWindow, WebContentsView, clipboard, dialog, ipcMain, protocol, session, shell } from "electron";
+import { app, BrowserWindow, WebContentsView, clipboard, dialog, ipcMain, nativeTheme, protocol, session, shell } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -44,7 +44,7 @@ function delivered(request) {
   let p = pathOf(url); if (!p || p.endsWith("/")) p += "index.html";
   const f = store.file(d.project, d.id, d.n, p); return f ? send(f, type(p), request, { "cache-control": "no-cache" }) : none();
 }
-const SHELL = new Set(["index.html", "shell.js", "shell.css"]);
+const SHELL = new Set(["index.html", "shell.js", "shell.css", "archivo.woff2"]);
 function own(request) {
   const url = new URL(request.url), p = pathOf(url), [kind, name, ext, n] = p.split("/");
   if (SHELL.has(p)) return send(path.join(here, p), type(p), request, { "cache-control": "no-store" });
@@ -77,7 +77,7 @@ const usual = () => path.join(app.getPath("documents"), "Vitrine");
 
 const drawing = d => path.join(store.own, "capas", d.project, `${d.id}-${d.n}.jpg`);
 
-let win, view, now, picked;
+let win, view, now, picked, ready;
 const tell = (what, data) => { if (win && !win.isDestroyed()) win.webContents.send(what, data); };
 const listed = () => store.list().map(d => ({ ...d, isNew: (seen[`${d.project}/${d.id}`] || 0) < d.n, first: !seen[`${d.project}/${d.id}`], drawn: fs.existsSync(drawing(d)) }));
 const said = () => Object.fromEntries([...new Set(store.list().map(d => d.project))].map(p => [p, store.feedback(p)]));
@@ -101,6 +101,8 @@ function go(d) {
   wc.on("render-process-gone", (_e, i) => { if (view === mine && i.reason !== "clean-exit") tell("broke", "A página parou de responder e foi encerrada."); });
   wc.on("before-input-event", (_e, k) => { if (k.type === "keyDown" && k.key === "F12") wc.toggleDevTools(); });
   win.contentView.addChildView(mine); mine.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+  // its cover stands in its place until the page has something to show
+  mine.setVisible(false); ready = Promise.race([new Promise(y => wc.once("dom-ready", () => setTimeout(y, 80))), new Promise(y => setTimeout(y, 1500))]);
   wc.loadURL(`entrega://${host}/${v.open}`);
   return true;
 }
@@ -112,18 +114,22 @@ async function drawCovers() {
   try {
     for (let d; win && store === mine && (d = store.list().find(x => x.open && !x.cover && !tried.has(hostOf(x)) && !fs.existsSync(drawing(x))));) {
       tried.add(hostOf(d));
-      const w = new BrowserWindow({ width: 1280, height: 720, show: false, webPreferences: { offscreen: true, partition: "covers", sandbox: true, contextIsolation: true, nodeIntegration: false } }), wc = w.webContents, host = hostOf(d);
-      let last = null; wc.setAudioMuted(true); wc.setFrameRate(10); wc.on("paint", (_e, _r, i) => { last = i; }); wc.setWindowOpenHandler(() => ({ action: "deny" }));
+      const w = new BrowserWindow({ width: 1280, height: 720, show: false, webPreferences: { offscreen: { deviceScaleFactor: 1.5 }, partition: "covers", sandbox: true, contextIsolation: true, nodeIntegration: false } }), wc = w.webContents, host = hostOf(d);
+      let last = null; wc.setAudioMuted(true); wc.on("dom-ready", () => { wc.insertCSS("html { scrollbar-width: none !important; }").catch(() => {}); }); wc.setFrameRate(10); wc.on("paint", (_e, _r, i) => { last = i; }); wc.setWindowOpenHandler(() => ({ action: "deny" }));
       wc.on("will-navigate", e => { if (new URL(e.url).hostname !== host) e.preventDefault(); });
       try {
         await Promise.race([wc.loadURL(`entrega://${host}/${d.open}`), new Promise(y => setTimeout(y, 12000))]); await new Promise(y => setTimeout(y, 2500));
-        if (store === mine && last && !last.isEmpty()) { fs.mkdirSync(path.dirname(drawing(d)), { recursive: true }); fs.writeFileSync(drawing(d), last.resize({ width: 1100 }).toJPEG(84)); tell("changed"); }
+        if (store === mine && last && !last.isEmpty()) { fs.mkdirSync(path.dirname(drawing(d)), { recursive: true }); fs.writeFileSync(drawing(d), last.toJPEG(86)); tell("changed"); }
       } catch { /* it stays without a picture */ }
       if (!w.isDestroyed()) w.destroy();
     }
   } finally { drawingNow = false; }
 }
 const pageOf = u => { try { const x = new URL(u); return pathOf(x) + x.search + x.hash; } catch { return ""; } };
+
+// The three buttons of the window lie on the wall, whatever its paint is.
+const controls = () => ({ color: "#00000000", symbolColor: nativeTheme.shouldUseDarkColors ? "#f2f4f3" : "#1c2221", height: 48 });
+nativeTheme.on("updated", () => { if (win && !win.isDestroyed()) win.setTitleBarOverlay(controls()); });
 
 // Only the shell may ask for these.
 const ask = (name, f) => ipcMain.handle(name, (e, ...a) => { if (!win || e.sender !== win.webContents || !e.senderFrame?.url.startsWith("vitrine://app/")) throw new Error("not for you"); return f(...a); });
@@ -139,9 +145,10 @@ ask("show", d => { if (store) shell.openPath(d ? store.dir(known(d).project, d.i
 ask("rules", () => clipboard.writeText(RULES));
 ask("go", d => go(known(d)));
 ask("leave", () => leave());
+ask("reveal", async () => { const mine = view; await ready; if (mine && view === mine) mine.setVisible(true); });
 ask("back", () => { if (view?.webContents.navigationHistory.canGoBack()) view.webContents.navigationHistory.goBack(); });
 ask("again", () => view?.webContents.reload());
-ask("place", r => { if (view) view.setBounds({ x: Math.round(r.x), y: Math.round(r.y), width: Math.max(0, Math.round(r.width)), height: Math.max(0, Math.round(r.height)) }); });
+ask("place", r => { if (view) view.setBorderRadius(r.round ? 6 : 0); if (view) view.setBounds({ x: Math.round(r.x), y: Math.round(r.y), width: Math.max(0, Math.round(r.width)), height: Math.max(0, Math.round(r.height)) }); });
 ask("seen-all", l => { for (const d of l) { known(d); seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); } remember(); tell("changed"); });
 ask("run", async d => { const v = store.version(known(d).project, d.id, d.n); if (!v?.run) return "Esta entrega não tem o que executar."; seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); remember(); return QUIET ? "" : shell.openPath(v.run); });
 ask("pick", on => { picked = null; view?.webContents.send("pick", !!on); if (on) view?.webContents.focus(); });
@@ -185,7 +192,7 @@ else {
       if (name === "covers") pages.on("will-download", e => e.preventDefault());
     }
     session.defaultSession.setPermissionRequestHandler((_w, _p, yes) => yes(false));
-    win = new BrowserWindow({ width: 1500, height: 940, minWidth: 860, minHeight: 560, show: false, title: "Vitrine", autoHideMenuBar: true, backgroundColor: "#1b2021", ...(QUIET && { x: -8000, y: 0, skipTaskbar: true, focusable: false }),
+    win = new BrowserWindow({ width: 1500, height: 940, minWidth: 860, minHeight: 560, show: false, title: "Vitrine", autoHideMenuBar: true, backgroundColor: nativeTheme.shouldUseDarkColors ? "#2b3130" : "#d8dddc", titleBarStyle: "hidden", titleBarOverlay: controls(), ...(QUIET && { x: -8000, y: 0, skipTaskbar: true, focusable: false }),
       webPreferences: { preload: path.join(here, "shell.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } });
     win.removeMenu();
     win.webContents.on("will-navigate", e => e.preventDefault()); win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));

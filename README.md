@@ -3,7 +3,7 @@
 O agente entrega, você olha e comenta. Uma entrega é uma página web inteira (HTML, CSS, JS, 3D, som) ou um programa para
 abrir. A conversa continua no chat do Claude Code, e o app não precisa estar aberto para o agente trabalhar.
 
-- **Desde a última vez que você olhou:** o que é novo ou mudou vem primeiro.
+- **Desde a última vez que você olhou:** o que é novo ou mudou vem primeiro, grande, e a parede toma a cor dele. As setas ← e → passam para o próximo.
 - **Versões:** cada entrega é uma cópia congelada. As antigas continuam abrindo.
 - **Comentário no ponto:** clique num lugar da página e escreva. O agente recebe o texto, o lugar e a imagem.
 
@@ -11,7 +11,7 @@ abrir. A conversa continua no chat do Claude Code, e o app não precisa estar ab
 
 1. Rode `Vitrine-Setup-<versão>.exe`. Ele instala só para o seu usuário e põe um atalho na área de trabalho.
 2. Na primeira vez, escolha a pasta das entregas. Pode ser qualquer lugar, e uma só serve para todos os projetos.
-3. Clique em **Copiar instruções do agente** e cole no `CLAUDE.md` do projeto.
+3. Em **Pasta e agente**, no alto da janela, clique em **Copiar instruções do agente** e cole no `CLAUDE.md` do projeto.
 
 O comando `vitrine`, que o agente usa, aparece quando o app abre pela primeira vez. `vitrine --help` mostra tudo.
 

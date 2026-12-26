@@ -22,6 +22,10 @@ let code = 1;
   await js("document.querySelectorAll('.empty button')[1].click()");
   await until(() => js("document.querySelectorAll('.piece').length === 2"), "two pieces"); assert.equal(await js("document.querySelectorAll('.piece img[src=x]').length"), 0, "a title is text");
   await until(() => js("document.querySelectorAll('.piece img[src^=drawn]').length === 2"), "both got a cover"); assert.equal(s.feedback("p").length, 0, "drawing a cover answers nothing");
+  // one stands large in the window, the arrows put the next one there, and its paint is on the wall
+  const inWindow = () => js("document.querySelector('.show .sign').textContent"), before = await inWindow(); assert.ok(await js("document.querySelector('.glass img').naturalWidth > 1800"), "the picture is sharp");
+  assert.equal(await js("[...document.querySelectorAll('.sign span')].some(s => s.offsetWidth > s.parentElement.clientWidth)"), false, "the title stays on its board");
+  await js("dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))"); await until(async () => await inWindow() !== before, "the next one"); assert.equal(await js("document.querySelectorAll('.piece[aria-current=true]').length"), 1); assert.ok(await js("document.documentElement.style.getPropertyValue('--h') !== ''"), "a paint");
   const open = async t => { await js(`[...document.querySelectorAll('.piece')].find(p => p.textContent.includes(${JSON.stringify(t)})).querySelector('.pic').click()`); return until(() => view()?.executeJavaScript("window.out"), "the page ran"); };
   const out = await open("First"); assert.deepEqual(out, { b: 5, n: 7, part: '"n"', was: null, node: "undefinedundefined", disk: "shut", shell: "shut", other: "shut", up: 404, gl: true });
   await until(() => s.feedback("p").some(l => l.kind === "answer" && l.value.pick === 2 && l.delivery === "one"), "the answer");
@@ -34,6 +38,7 @@ let code = 1;
   await js("document.querySelector('#talk textarea').value = 'isso está feio'; document.querySelector('#talk .act').click()");
   const c = await until(() => s.feedback("p").find(l => l.kind === "comment"), "the comment"); assert.equal(c.where.selector, "#big"); assert.equal(c.where.near, "Fire the gun"); assert.ok(fs.statSync(s.shot("p", c.shot)).size > 1000);
   await until(async () => !(await view().executeJavaScript("[...document.documentElement.children].some(e => e.popover)")), "the glass is gone");
+  assert.ok(win.contentView.children.at(-1).getVisible(), "the page took the place of its cover");
   // the words you write stay when a delivery arrives
   await js("document.querySelector('#talk textarea').value = 'meio escrito'"); s.deliver({ project: "p", title: "Third", from: d }); await wait(900); assert.equal(await js("document.querySelector('#talk textarea').value"), "meio escrito");
   await view().executeJavaScript("location.href = 'file:///C:/Windows/win.ini'").catch(() => {}); await wait(300); assert.match(view().getURL(), /^entrega:/, "no way to the disk");

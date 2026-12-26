@@ -3,63 +3,152 @@ const $ = q => document.querySelector(q);
 // Everything that is shown is put in as text: a title from an agent is never read as HTML.
 const el = (name, props = {}, ...kids) => { const e = document.createElement(name); for (const [k, v] of Object.entries(props)) { if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (k in e && k !== "list") e[k] = v; else if (v != null && v !== false) e.setAttribute(k, v); } e.append(...kids.filter(k => k != null && k !== false)); return e; };
 const fill = (e, ...kids) => e.replaceChildren(...kids.filter(k => k != null && k !== false && k !== ""));
-let all = [], said = {}, home = {}, project = "", at = null, picking = false, pick = null, wide = false, page = { back: false };
+let all = [], said = {}, home = {}, project = "", at = null, picking = false, pick = null, wide = false, page = { back: false }, shown = "";
+const ICONS = { left: "M15 5l-7 7 7 7", back: "M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2", again: "M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6", folder: "M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" };
+const icon = name => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICONS[name]); s.append(p); return s; };
+const tool = (name, title, onclick) => el("button", { className: "bare icon", title, "aria-label": title, onclick }, icon(name));
 
 const when = iso => { const d = new Date(iso), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5), h = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); return days === 0 ? `hoje, ${h}` : days === 1 ? `ontem, ${h}` : `${d.toLocaleDateString("pt-BR", { day: "numeric", month: "short" })}, ${h}`; };
 let timer; const note = t => { const n = $("#note"); n.textContent = t; n.hidden = false; clearTimeout(timer); timer = setTimeout(() => { n.hidden = true; }, 3200); };
 const unread = p => (said[p] || []).filter(l => !l.read).length;
 
+const keyOf = d => `${d.project}/${d.id}`, srcOf = d => (d.cover ? `cover/${keyOf(d)}/${d.n}` : d.drawn ? `drawn/${keyOf(d)}/${d.n}` : null);
+const ownHue = d => [...keyOf(d)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+
+// The paint of the wall: the hue the picture has most of, the strongest colours counting for most.
+const paints = new Map();
+function paintOf(img) {
+  const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true }), bins = Array.from({ length: 36 }, () => [0, 0, 0]); c.width = 64; c.height = 36; g.drawImage(img, 0, 0, 64, 36);
+  const px = g.getImageData(0, 0, 64, 36).data, line = v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; let chroma = 0, w;
+  for (let i = 0; i < px.length; i += 4) {
+    const [r, y, b] = [line(px[i]), line(px[i + 1]), line(px[i + 2])], l = Math.cbrt(.4122214708 * r + .5363325363 * y + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * y + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * y + .6299787005 * b);
+    const A = 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, B = .0259040371 * l + .7827717662 * m - .808675766 * s, bin = bins[Math.floor(((Math.atan2(B, A) * 18 / Math.PI) + 36) % 36)]; w = A * A + B * B; bin[0] += w; bin[1] += A * w; bin[2] += B * w; chroma += Math.sqrt(w);
+  }
+  const near = i => [0, 1, 2].map(k => bins[(i + 35) % 36][k] + bins[i][k] + bins[(i + 1) % 36][k]), best = bins.map((_, i) => near(i)).sort((a, b) => b[0] - a[0])[0];
+  return { h: Math.round((Math.atan2(best[2], best[1]) * 180 / Math.PI + 360) % 360), c: +Math.min(.068, chroma / (64 * 36) * 1.55 + .006).toFixed(3) };
+}
+const paint = ({ h, c }) => { document.documentElement.style.setProperty("--h", h); document.documentElement.style.setProperty("--c", c); };
+async function paintFor(d) {
+  const src = d && srcOf(d); if (!src) { paint(d ? { h: ownHue(d), c: .05 } : { h: 190, c: .012 }); return; }
+  if (!paints.has(src)) { const i = new Image(); i.src = src; try { await i.decode(); paints.set(src, paintOf(i)); } catch { return; } }
+  if (!shown || shown === keyOf(d)) paint(paints.get(src));
+}
+
+// The title is lettered to fill its board, as a sign painter does: the lines are cut where the words allow it, each one is made wider or narrower, and only then larger or smaller.
+function cuts(words, each, gap) {
+  const n = words.length, widest = Math.max(...each), out = [];
+  if (n <= 10) for (let mask = 0; mask < 1 << (n - 1); mask++) { const l = [[0]]; for (let i = 1; i < n; i++) { if (mask >> (i - 1) & 1) l.push([]); l.at(-1).push(i); } if (l.length <= 7) out.push(l); }
+  else for (let k = 0, all = each.reduce((a, b) => a + b + gap, 0); k < 60; k++) { const cap = widest + (all / 2 - widest) * k / 60, l = [[]]; let w = 0; each.forEach((x, i) => { if (l.at(-1).length && w + gap + x > cap) { l.push([]); w = 0; } w += (w ? gap : 0) + x; l.at(-1).push(i); }); if (l.length <= 9) out.push(l); }
+  return out;
+}
+function letter(h, tall) {
+  const words = h.dataset.text.split(/\s+/).filter(Boolean), W = h.clientWidth; if (!W || !words.length) return;
+  const probe = el("span"); h.replaceChildren(probe); probe.style.fontSize = "100px";
+  const size = t => { probe.textContent = t; return probe.offsetWidth; }, each = words.map(size), gap = size("a a") - size("aa"), top = Math.min(230, W / 3.2);
+  let best = null;
+  for (const lines of cuts(words, each, gap)) {
+    const full = lines.map(l => 100 * W / l.reduce((a, i) => a + each[i] + gap, -gap)), mid = Math.min(top, [...full].sort((a, b) => a - b)[Math.floor((full.length - 1) / 2)] * 1.05);
+    const sizes = full.map(f => Math.min(top, mid * 1.45, Math.max(f / 1.18, Math.min(f / .76, mid)))), high = sizes.reduce((a, b) => a + b * .98, 0), least = Math.min(...sizes); if (high > tall) continue;
+    // a line that runs on past a colon or a full stop reads badly, and so does one that ends in "de" or "no"
+    const past = lines.flatMap(l => l.slice(0, -1)).filter(i => /[:;.!?]$/.test(words[i])).length, hangs = lines.slice(0, -1).filter(l => /^\p{L}{1,3}$/u.test(words[l.at(-1)])).length;
+    const good = least * .7 ** past * .93 ** hangs * Math.min(1, 1.25 * least / Math.max(...sizes)); if (!best || good > best.good) best = { good, sizes, lines: lines.map(l => l.map(i => words[i]).join(" ")) };
+  }
+  if (!best || Math.min(...best.sizes) < 20) { h.replaceChildren(h.dataset.text); h.style.fontSize = "26px"; return; }
+  const spans = best.lines.map((l, i) => { const s = el("span", {}, l + (i < best.lines.length - 1 ? " " : "")); s.style.fontSize = `${best.sizes[i]}px`; return s; }); h.style.fontSize = ""; h.replaceChildren(...spans);
+  let lo = spans.map(() => 62), hi = spans.map(() => 125);
+  for (let i = 0; i < 7; i++) { spans.forEach((s, j) => { s.style.fontStretch = `${(lo[j] + hi[j]) / 2}%`; }); const over = spans.map(s => s.offsetWidth > W); over.forEach((o, j) => { if (o) hi[j] = (lo[j] + hi[j]) / 2; else lo[j] = (lo[j] + hi[j]) / 2; }); }
+  spans.forEach((s, j) => { s.style.fontStretch = `${lo[j]}%`; });
+}
+const sign = text => { const h = el("h2", { className: "sign" }, text); h.dataset.text = text; return h; };
+function letterAll() { for (const h of document.querySelectorAll(".sign")) { const label = h.closest(".label"); letter(h, label ? Math.max(64, Math.min(label.clientHeight * .58, label.clientHeight - 126 - Math.min(130, label.querySelector("p")?.scrollHeight || 0))) : 260); } }
+
 function rail() {
   const names = [...new Set(all.map(d => d.project))].sort(), news = p => all.filter(d => d.isNew && (!p || d.project === p)).length;
-  const row = (p, name) => el("button", { "aria-current": project === p ? "page" : null, onclick: () => { project = p; draw(); $("#home").scrollTop = 0; } }, name, news(p) ? el("span", { className: "count", title: "Ainda não vistas" }, String(news(p))) : null);
-  fill($("#rail"), el("h1", {}, "Vitrine"), row("", "Todos"), ...names.map(p => row(p, p)),
-    home.folder ? el("div", { className: "foot" }, el("button", { onclick: async () => { await app.rules(); note("Instruções copiadas. Cole no CLAUDE.md do projeto."); } }, "Copiar instruções do agente"), el("button", { title: home.folder, onclick: () => app.show() }, "Abrir a pasta"), el("button", { onclick: () => start(true) }, "Trocar de pasta")) : null);
+  const row = (p, name) => el("button", { "aria-current": project === p ? "page" : null, onclick: () => { project = p; shown = ""; draw(); $("#home").scrollTop = 0; } }, name, news(p) ? el("span", { className: "count", title: "Ainda não vistas" }, String(news(p))) : null);
+  const item = (text, f, title) => el("button", { title, onclick: () => { $("#menu").hidePopover(); f(); } }, text);
+  fill($("#top"), el("h1", {}, "Vitrine"), el("nav", { "aria-label": "Projetos" }, ...(names.length > 1 ? [row("", "Todos"), ...names.map(p => row(p, p))] : [])),
+    home.folder ? el("button", { className: "bare", popovertarget: "menu" }, "Pasta e agente") : null,
+    home.folder ? el("div", { id: "menu", popover: "auto" }, item("Copiar instruções do agente", async () => { await app.rules(); note("Instruções copiadas. Cole no CLAUDE.md do projeto."); }), item("Abrir a pasta", () => app.show(), home.folder), item("Trocar de pasta", () => start(true))) : null);
 }
 
 const start = async other => { const t = await app.start(other); if (t) { project = ""; note(t); } load(); };
-const welcome = () => el("div", { className: "empty" }, el("h2", {}, "Onde ficam as entregas?"),
+const welcome = () => el("div", { className: "empty" }, sign("Onde ficam as entregas?"),
   home.lost ? el("p", { className: "lost" }, `A pasta de antes não está mais lá: ${home.lost}`) : null,
   el("p", {}, "Escolha uma pasta. Tudo fica nela: as páginas, as versões e os seus comentários. São arquivos comuns, que você pode copiar ou levar para outro computador."),
   el("div", { className: "row" }, el("button", { className: "act", onclick: () => start(false) }, `${home.exists ? "Abrir" : "Criar em"} ${home.usual}`), el("button", { onclick: () => start(true) }, "Escolher outra pasta")));
 
+const plate = d => { const src = srcOf(d); if (src) return el("img", { src, alt: "" }); const b = el("span", { className: "blank" }, d.title); b.style.setProperty("--own", ownHue(d)); return b; };
+const begin = (d, from) => (d.open ? enter(d, d.n, from) : run(d));
+const fromOf = d => `${project || new Set(all.map(x => x.project)).size < 2 ? "" : `${d.project}, `}${when(d.at)}${d.n > 1 ? `, versão ${d.n}` : ""}`;
+
+// The one in the window. The mouse resting on another one of the shelf, or the arrows, put that one there.
+function hero(d) {
+  const said = unread(d.project), picture = plate(d);
+  return [el("button", { className: "glass", onclick: () => begin(d, picture), "aria-label": `${d.open ? "Abrir" : "Executar"} ${d.title}` }, picture),
+    el("div", { className: "label" }, el("div", { className: "from" }, d.isNew ? el("span", { className: "tag" }, d.first ? "Nova" : "Mudou") : null, el("span", {}, fromOf(d))), sign(d.title), d.text ? el("p", {}, d.text) : null,
+      el("div", { className: "row" }, d.open ? el("button", { className: "act", onclick: () => begin(d, picture) }, "Abrir") : null, d.run ? el("button", { className: d.open ? null : "act", onclick: () => run(d), title: d.run }, "Executar") : null, said ? el("button", { className: "bare", onclick: () => copy(d.project) }, said === 1 ? "Copiar 1 comentário" : `Copiar ${said} comentários`) : null))];
+}
+let resting; const rest = d => { clearTimeout(resting); resting = setTimeout(() => put(d), 160); };
+function put(d) {
+  if (at || !d || shown === keyOf(d)) return; shown = keyOf(d);
+  document.querySelector(".show")?.replaceChildren(...hero(d)); letterAll(); paintFor(d);
+  for (const p of document.querySelectorAll(".piece")) { if (p.dataset.key === shown) p.setAttribute("aria-current", "true"); else p.removeAttribute("aria-current"); };
+}
 function piece(d) {
-  const src = d.cover ? `cover/${d.project}/${d.id}/${d.n}` : d.drawn ? `drawn/${d.project}/${d.id}/${d.n}` : null, start = () => (d.open ? enter(d, d.n) : run(d));
-  return el("article", { className: "piece" },
-    el("button", { className: "pic", onclick: start, "aria-label": `${d.open ? "Abrir" : "Executar"} ${d.title}` }, src ? el("img", { src, alt: "" }) : el("span", { className: "blank" }, d.title)),
-    el("h3", {}, d.title), d.text ? el("p", { title: d.text }, d.text) : null,
-    el("div", { className: "from" }, d.isNew ? el("b", {}, d.first ? "Nova" : "Mudou") : null, `${d.isNew ? ", " : ""}${project ? "" : `${d.project}, `}${when(d.at)}${d.n > 1 ? `, versão ${d.n}` : ""}`),
-    d.run ? el("button", { className: "run act", onclick: () => run(d), title: d.run }, "Executar") : null);
+  const picture = plate(d), e = el("article", { className: "piece", "aria-current": keyOf(d) === shown ? "true" : null, onpointerenter: () => rest(d), onpointerleave: () => clearTimeout(resting) },
+    el("button", { className: "pic", onclick: () => { clearTimeout(resting); begin(d, picture); }, onfocus: e => { if (e.target.matches(":focus-visible")) put(d); }, "aria-label": `${d.open ? "Abrir" : "Executar"} ${d.title}` }, picture),
+    el("h3", { title: d.title }, d.title), el("div", { className: "from" }, d.isNew ? el("b", {}, d.first ? "Nova, " : "Mudou, ") : null, fromOf(d)));
+  e.dataset.key = keyOf(d); return e;
 }
 
+let order = [];
 function draw() {
   rail(); const mine = all.filter(d => !project || d.project === project), fresh = mine.filter(d => d.isNew).sort((a, b) => b.weight - a.weight || b.at.localeCompare(a.at)), old = mine.filter(d => !d.isNew), wall = $("#home");
-  if (!home.folder) { fill(wall, welcome()); return; }
-  if (!all.length) { fill(wall, el("div", { className: "empty" }, el("h2", {}, "Nada foi entregue ainda"), el("p", {}, "Clique em “Copiar instruções do agente” e cole no CLAUDE.md do seu projeto. A partir daí, o que o agente entregar aparece aqui sozinho. O comando que ele usa:"), el("code", {}, 'vitrine deliver pasta-da-pagina --title "O que é"'))); return; }
-  fill(wall, el("header", {}, el("h2", {}, fresh.length ? "Desde a última vez que você olhou" : "Você já viu tudo"),
-      project && unread(project) ? el("button", { onclick: () => copy(project) }, `Copiar comentários (${unread(project)})`) : null,
-      fresh.length ? el("button", { className: "bare", onclick: () => app.seenAll(fresh.map(({ project, id, n }) => ({ project, id, n }))) }, "Marcar tudo como visto") : null),
-    ...(fresh.length ? [el("div", { className: "wall fresh" }, ...fresh.map(piece))] : []), ...(old.length ? [fresh.length ? el("h2", {}, "Já vistas") : null, el("div", { className: "wall" }, ...old.map(piece))] : []));
+  if (!home.folder) { fill(wall, welcome()); letterAll(); paintFor(null); return; }
+  if (!all.length) { fill(wall, el("div", { className: "empty" }, sign("Nada foi entregue ainda"), el("p", {}, "No alto da janela, em “Pasta e agente”, copie as instruções do agente e cole no CLAUDE.md do seu projeto. A partir daí, o que o agente entregar aparece aqui sozinho. O comando que ele usa:"), el("code", {}, 'vitrine deliver pasta-da-pagina --title "O que é"'))); letterAll(); paintFor(null); return; }
+  order = [...fresh, ...old]; const d = order.find(x => keyOf(x) === shown) || order[0], several = order.length > 1; shown = keyOf(d);
+  const shelf = (name, list, className, ...more) => (list.length && several ? el("section", { className: "shelf" }, el("header", {}, el("h2", {}, name), ...more), el("div", { className }, ...list.map(piece))) : null);
+  fill(wall, el("section", { className: several ? "show" : "show alone" }, ...hero(d)),
+    shelf("Desde a última vez que você olhou", fresh, "wall fresh", el("button", { className: "bare", onclick: () => app.seenAll(fresh.map(({ project, id, n }) => ({ project, id, n }))) }, "Marcar tudo como visto")), shelf(fresh.length ? "Já vistas" : "Todas já vistas", old, "wall"));
+  letterAll(); paintFor(d);
 }
+addEventListener("keydown", e => {
+  if (at || !order.length || !home.folder || e.ctrlKey || e.altKey || e.metaKey || document.querySelector("#menu:popover-open")) return; const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!step) return;
+  const next = order[order.findIndex(d => keyOf(d) === shown) + step]; if (!next) return; e.preventDefault(); document.querySelector(`.piece[data-key="${keyOf(next)}"] .pic`)?.focus({ focusVisible: true, preventScroll: true }); put(next);
+});
+document.fonts.load("800 40px Archivo").then(letterAll); let wideness = 0; addEventListener("resize", () => { cancelAnimationFrame(wideness); wideness = requestAnimationFrame(letterAll); });
 
 const run = async d => { const wrong = await app.run({ project: d.project, id: d.id, n: d.n }); note(wrong || `Abrindo ${d.title}`); load(); };
 const copy = async p => { const n = await app.copy(p); note(n ? `${n} ${n === 1 ? "comentário copiado" : "comentários copiados"}. Cole no chat do agente.` : "Não há comentário novo para copiar."); };
 
-async function enter(d, n) {
-  at = { project: d.project, id: d.id, n }; picking = false; pick = null; page = { back: false };
-  document.body.classList.add("in"); $("#room").hidden = false; $("#stage").replaceChildren(); bar(); talk();
-  if (!await app.go(at)) { $("#stage").replaceChildren("Esta versão não existe mais."); return; }
-  place(); load();
+// Changes what is on the screen while the picture travels from where it was to where it will be.
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+async function travel(from, change) {
+  if (!from || still.matches || !document.startViewTransition) { change(); return; }
+  from.classList.add("going"); const t = document.startViewTransition(() => { from.classList.remove("going"); change()?.classList.add("going"); });
+  try { await t.finished; } catch { /* it is there all the same */ } document.querySelectorAll(".going").forEach(e => e.classList.remove("going"));
 }
-async function leave() { at = null; picking = false; await app.leave(); document.body.classList.remove("in"); $("#room").hidden = true; await load(); }
+const say = text => $("#stage").replaceChildren(el("p", {}, text));
+
+async function enter(d, n, from) {
+  at = { project: d.project, id: d.id, n }; picking = false; pick = null; page = { back: false }; shown = keyOf(d); paintFor(d); const mine = at, src = n === d.n && srcOf(d);
+  const there = travel(from, () => { document.body.classList.add("in"); $("#room").hidden = false; const cover = src ? el("img", { src, alt: "" }) : null; fill($("#stage"), cover); bar(); talk(); return cover; });
+  if (!await app.go(at)) { await there; say("Esta versão não existe mais."); return; }
+  await there; if (at !== mine) return; place(); await app.reveal(); load();
+}
+async function leave() {
+  at = null; picking = false; await app.leave(); take(await app.all());
+  await travel($("#stage img"), () => { document.body.classList.remove("in"); $("#room").hidden = true; draw(); return $("#home").scrollTop > 200 ? document.querySelector(`.piece[data-key="${shown}"] .pic img`) : $(".glass img"); });
+}
 
 const current = () => all.find(x => at && x.project === at.project && x.id === at.id);
 function bar() {
   const d = current(); if (!d) return;
   const last = d.versions.at(-1).n;
-  fill($("#bar"), el("button", { onclick: leave }, "Todas as entregas"), el("button", { className: "bare", disabled: !page.back, onclick: () => app.back() }, "Voltar página"), el("button", { className: "bare", onclick: () => { $("#stage").replaceChildren(); app.again(); } }, "Recarregar"),
+  fill($("#bar"), el("button", { className: "bare home", onclick: leave }, icon("left"), "Todas as entregas"),
     el("h2", { title: d.text }, d.versions.find(v => v.n === at.n)?.title || d.title),
     d.versions.length > 1 ? el("select", { "aria-label": "Versão", onchange: e => enter(d, +e.target.value) }, ...[...d.versions].reverse().map(v => el("option", { value: v.n, selected: v.n === at.n }, `Versão ${v.n}${v.n === last ? " (atual)" : ""}, ${when(v.at)}`))) : null,
-    el("button", { className: "bare", onclick: () => app.show(at) }, "Abrir a pasta"),
+    page.back ? tool("back", "Voltar à página anterior", () => app.back()) : null, tool("again", "Recarregar a página", () => { $("#stage").replaceChildren(); place(); app.again(); }), tool("folder", "Abrir a pasta desta versão", () => app.show(at)),
     d.run && at.n === last ? el("button", { className: "act", onclick: () => run(d) }, "Executar") : null,
     el("button", { "aria-pressed": String(!wide), onclick: () => { wide = !wide; $("#room").classList.toggle("wide", wide); bar(); } }, wide ? "Mostrar comentários" : "Esconder comentários"));
 }
@@ -74,12 +163,13 @@ function talk() {
       el("div", { className: "from" }, `${x.kind === "answer" ? "resposta na página, " : ""}versão ${x.version}, ${x.read ? "lido pelo agente" : "ainda não lido"}`, x.kind === "comment" && !x.read ? el("button", { className: "bare", onclick: async () => { await app.remove(at.project, x.id); load(); } }, "Apagar") : null)))) : el("ol", {}, el("li", { className: "hint" }, "Nenhum comentário nesta entrega. O agente lê o que você escrever aqui quando você pedir no chat.")));
 }
 
-const place = () => { if (at) { const { x, y, width, height } = $("#stage").getBoundingClientRect(); app.place({ x, y, width, height }); } };
+const place = () => { if (at) { const { x, y, width, height } = $("#stage").getBoundingClientRect(); app.place({ x, y, width, height, round: !wide }); } };
 new ResizeObserver(place).observe($("#stage"));
 // Only what changed is drawn again, so a delivery that arrives does not take the words you are writing.
-let last = ""; async function load() { const s = await app.all(); const now = JSON.stringify(s) + JSON.stringify(at); if (now === last) return; last = now; all = s.list; said = s.said; home = s; if (at && !home.folder) { leave(); return; } if (project && !all.some(d => d.project === project)) project = ""; if (at) { bar(); const f = document.activeElement?.matches?.("#talk textarea"); talk(); if (f) $("#talk textarea").focus(); } else draw(); }
+let last = ""; const take = s => { const was = new Set(all.filter(d => d.isNew).map(d => keyOf(d) + d.n)); last = JSON.stringify(s) + JSON.stringify(at); all = s.list; said = s.said; home = s; if (project && !all.some(d => d.project === project)) project = ""; if (!document.hasFocus() && all.some(d => d.isNew && !was.has(keyOf(d) + d.n))) shown = ""; };
+async function load() { const s = await app.all(); if (JSON.stringify(s) + JSON.stringify(at) === last) return; take(s); if (at && !home.folder) { leave(); return; } if (at) { bar(); const f = document.activeElement?.matches?.("#talk textarea"); talk(); if (f) $("#talk textarea").focus(); } else draw(); }
 app.on("changed", load);
 app.on("moved", p => { page = p; if (at) bar(); });
-app.on("broke", why => { $("#stage").replaceChildren(`A página não abriu: ${why}`); app.place({ x: 0, y: 0, width: 0, height: 0 }); });
+app.on("broke", why => { say(`A página não abriu: ${why}`); app.place({ x: 0, y: 0, width: 0, height: 0 }); });
 app.on("picked", p => { picking = false; pick = p; if (!at) return; if (p && wide) { wide = false; $("#room").classList.remove("wide"); bar(); } talk(); if (p) $("#talk textarea").focus(); });
 load();
