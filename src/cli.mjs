@@ -59,8 +59,8 @@ try {
   } else if (what === "notify") {
     const p = project(o.project); new Store().note(p, from, o.id); console.log(`The person is told, for ${p}${prefs().sound ? "" : ", without a sound: they turned it off"}`); wake();
   } else if (what === "feedback") {
-    const s = new Store(), p = project(o.project), l = o.all ? s.feedback(p) : s.take(p, { peek: o.peek });
-    console.log(l.length ? s.words(p, l) : `Nothing ${o.all ? "" : "new "}was said about ${p}`);
+    const s = new Store(), p = project(o.project), f = s.fresh(p), l = o.all ? s.feedback(p) : f.items;
+    process.stdout.write(`${l.length ? s.words(p, l) : `Nothing ${o.all ? "" : "new "}was said about ${p}`}\n`, e => { if (!e && !o.all && !o.peek) f.mark(); }); // read only when it was told
   } else if (what === "list") {
     const l = new Store().list().filter(d => !o.project || d.project === o.project);
     console.log(l.map(d => `${d.at.slice(0, 16)}  ${d.project}/${d.id} v${d.n}  ${d.title}`).join("\n") || "Nothing was delivered yet");

@@ -109,7 +109,7 @@ function item(p) {
   }
   put(-1);
   const e = el("article", { className: "item", id: `piece-${p.id}` }, pic, el("div", { className: "say" }, tag(p.id), el("h2", {}, p.title), words,
-    p.open || there ? el("div", { className: "row" }, p.open ? el("button", { className: "act", onclick: () => enter(main, main.n, null, { open: p.open, name: p.title }) }, "Abrir") : null, there ? el("button", { className: p.open ? null : "act", onclick: () => (there.open ? enter(there, there.n) : run(there)) }, there.open ? "Abrir a entrega" : "Executar") : null) : null,
+    p.open || there ? el("div", { className: "row" }, p.open ? el("button", { className: "act", onclick: () => enter(main, main.n, null, { open: p.open, name: p.title }) }, "Abrir") : null, there ? el("button", { className: p.open ? null : "act", title: there.open ? null : there.run, onclick: () => (there.open ? enter(there, there.n) : run(there)) }, there.open ? "Abrir a entrega" : "Executar") : null) : null,
     today ? el("div", { className: "before" }, el("h3", {}, "Agora e antes"), el("div", {}, today, ...was)) : null,
     p.details.length ? el("details", {}, el("summary", {}, "Detalhes"), el("dl", {}, ...p.details.flatMap(x => [el("dt", {}, x.name), el("dd", {}, x.text)]))) : null, saidOf(p)));
   e.dataset.piece = p.id; return e;

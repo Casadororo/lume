@@ -45,7 +45,7 @@ function make(key) {
   if (!sheet) { sheet = new CSSStyleSheet(); sheet.replaceSync("textarea { all: unset; display: block; box-sizing: border-box; width: 100%; min-height: 76px; max-height: 320px; padding: 11px 13px; border: 1.5px solid; border-radius: 4px; font: inherit; line-height: 1.45; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; cursor: text; field-sizing: content; } textarea::placeholder { color: inherit; opacity: .62; } textarea:focus { outline: 2px solid; outline-offset: 1px; }"); }
   const host = document.createElement("lume-text"), root = host.attachShadow({ mode: "closed" }), area = document.createElement("textarea"), f = { host, area, slot: null }; root.adoptedStyleSheets = [sheet]; root.append(area); area.maxLength = 4000;
   host.style.cssText = "display:block;grid-column:1/-1;width:100%;margin:10px 0 0;font-weight:400;font-size:max(16px,1em);scroll-margin:24px 0 120px";
-  area.addEventListener("input", () => { typed.set(f.slot, area.value); ipcRenderer.send("text", key, area.value); });
+  area.addEventListener("input", e => { if (!e.isTrusted) return; typed.set(f.slot, area.value); ipcRenderer.send("text", key, area.value); });
   for (const t of ["keydown", "keyup", "keypress", "input", "click", "pointerdown", "mousedown", "paste"]) host.addEventListener(t, e => e.stopPropagation()); // the page has keys of its own
   fields.set(key, f); return f;
 }
@@ -81,7 +81,7 @@ function answer(key, value, words) {
   if (by) by.given = (by.given || 0) + 1;
   setTimeout(() => { // when the page has done its own part too
     // one click that gives many answers ("take all") says nothing about each of them, but the page may have a name for the key
-    const known = named(key, value), el = by?.given === 1 ? by.el : null; outline(key); const text = field(key, el && performance.now() - pressed < 1000) || String(words?.text || "").trim();
+    const known = named(key, value), el = by?.given === 1 ? by.el : null; outline(key); const text = field(key, el && performance.now() - pressed < 1000);
     ipcRenderer.send("answer", key, value, { question: clean(words?.question) || known?.question || (el ? questionOf(el) : ""), choice: clean(words?.choice) || (plain(value) && (known?.choice || (el ? choiceOf(el) : ""))) || "", text }, changed(by?.before));
   });
 }

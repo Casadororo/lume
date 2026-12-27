@@ -1,8 +1,8 @@
 // The app. The window (the shell) shows lists and comments; a delivery runs in a view of its own, in another session,
 // sandboxed, on an origin of its own: entrega://v<n>.<delivery>.<project>.vitrine/ (vitrine was the
 // name of the app, and what a page kept in its storage hangs on this address). It reaches its own files and the
-// network, never the disk, the shell or another delivery.
-import { app, BrowserWindow, WebContentsView, clipboard, dialog, ipcMain, nativeTheme, protocol, session, shell } from "electron";
+// internet, never the disk, the shell, another delivery or what listens on this computer and the network around it.
+import { app, BrowserWindow, WebContentsView, clipboard, dialog, ipcMain, nativeTheme, net, protocol, session, shell } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -10,7 +10,7 @@ import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { RULES } from "../src/agent.mjs";
 import { keyOf, notices } from "../src/notices.mjs";
-import { Store, isName } from "../src/store.mjs";
+import { Store, chosen, isName } from "../src/store.mjs";
 import { choose, data, folder, prefs, setPrefs } from "../src/where.mjs";
 import { bell, boot } from "./bell.mjs";
 import { writeCommand } from "./command.mjs";
@@ -71,7 +71,7 @@ function use(dir) {
   leave(); watcher?.close(); watcher = null; seen = {}; store = null; lost = "";
   try { store = new Store(dir); } catch (e) { lost = `${dir}: ${e.message}`; return false; }
   try { seen = JSON.parse(fs.readFileSync(STATE(), "utf8")) || {}; } catch { /* the first time */ }
-  try { drafts = JSON.parse(fs.readFileSync(DRAFTS(), "utf8")) || {}; } catch { drafts = {}; } for (const k of Object.keys(drafts)) { const [p, i, n] = k.split("/"); if (!store.head(p, i, +n)) delete drafts[k]; }
+  try { drafts = JSON.parse(fs.readFileSync(DRAFTS(), "utf8")) || {}; } catch { drafts = {}; } for (const k of Object.keys(drafts)) { const [p, i, n] = k.split("/"); if (!store.head(p, i, +n) || typeof drafts[k]?.given !== "object" || !drafts[k].given) delete drafts[k]; }
   try {
     watcher = fs.watch(store.root, { recursive: true }, () => { clearTimeout(soon); soon = setTimeout(() => { tell("changed"); drawCovers(); check(); }, 250); });
     watcher.on("error", () => { watcher?.close(); watcher = null; if (store && !fs.existsSync(store.root)) { leave(); lost = store.root; store = null; } tell("changed"); });
@@ -122,6 +122,15 @@ function check() {
 // From the icon beside the clock or the shortcut: the window in front.
 function show() { if (prefs().left) setPrefs({ left: false }); if (!win) open(); else { if (win.isMinimized()) win.restore(); if (!QUIET) { win.show(); win.focus(); } } }
 
+// The pages are shown by a browser that came with this version, and it gets old. Once a day the app asks GitHub for the number of the last
+// release, with no word about this computer. A newer one is a button in the window; nothing is fetched or installed by itself.
+let newer = ""; const older = (a, b) => { const [x, y] = [a, b].map(v => v.split(".").map(Number)), i = x.findIndex((n, k) => n !== y[k]); return i >= 0 && x[i] < y[i]; };
+const heard = tag => { const v = /^v(\d+\.\d+\.\d+)$/.exec(tag)?.[1]; if (v && older(app.getVersion(), v)) { newer = v; tell("changed"); } };
+const lookForNewer = async () => { try { const r = await net.fetch("https://api.github.com/repos/Casadororo/lume/releases/latest"); if (r.ok) heard((await r.json()).tag_name); } catch { /* no network, nothing to tell */ } };
+
+// Not the internet: this computer, the network around it, and names that only mean something there.
+const HOME = /^(?:(?:0|10|127|169\.254|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\..*|\[.*\]|[^.]+|.*\.(?:localhost|local|lan|internal|intranet|corp|home|home\.arpa))$/, near = u => HOME.test(new URL(u).hostname.replace(/\.$/, ""));
+
 // ---- choices made in a page ----
 // They wait here, on the disk too, until the person saves them or puts them back. { "project/id/version": { given: { key: { value, question, choice, text, page } },
 // was: what the page itself had stored before the first of them } }
@@ -130,11 +139,15 @@ const keep = () => { clearTimeout(keeping); const f = DRAFTS(), text = JSON.stri
 const waiting = () => Object.entries((now && drafts[placeOf(now)]?.given) || {});
 const values = d => ({ ...Object.fromEntries([...store.answers(d.project, d.id, d.n)].map(([k, l]) => [k, l.value])), ...Object.fromEntries(Object.entries(drafts[placeOf(d)]?.given || {}).map(([k, x]) => [k, x.value])) });
 const standing = d => { const texts = Object.fromEntries([...store.answers(d.project, d.id, d.n)].filter(([, l]) => l.text).map(([k, l]) => [k, l.text])); for (const [k, x] of Object.entries(drafts[placeOf(d)]?.given || {})) if (x.text) texts[k] = x.text; else delete texts[k]; return { answers: values(d), texts }; };
-function chose(key, value, said, was) {
-  const k = placeOf(now), mine = (drafts[k] ||= { given: {}, was: {} }), saved = store.answers(now.project, now.id, now.n).get(key); mine.was = { ...was, ...mine.was };
+let settled = 0, newest = "", talking;
+function chose(key, value, said, was, byPerson = false) {
+  const k = placeOf(now), given = drafts[k]?.given || {}, before = JSON.stringify(given[key]); if (!before && Object.keys(given).length >= 300) return;
+  const mine = (drafts[k] ||= { given: {}, was: {} }), saved = store.answers(now.project, now.id, now.n).get(key); mine.was = { ...was, ...mine.was };
   // the same as what is saved, or nothing where nothing was: there is nothing to save
   if (saved ? saved.version === now.n && JSON.stringify(saved.value) === JSON.stringify(value) && (saved.text || "") === (said.text || "") : value === null) delete mine.given[key]; else mine.given[key] = { value, ...said };
-  if (!Object.keys(mine.given).length) delete drafts[k]; keep(); if (waiting().length !== shown) strip();
+  if (!Object.keys(mine.given).length) delete drafts[k]; keep(); const is = JSON.stringify(drafts[k]?.given[key]); if (is === before) return;
+  // the strip says what was chosen last, and the comments all of it, so what is saved was seen. A button that has just come, or stands over other words now, takes no click yet
+  if (!byPerson) { settled = Date.now(); const q = said.question || key; newest = is ? `${q}${/[?!:.]$/.test(q) ? "" : ":"} ${chosen({ value, ...said })}` : ""; strip(); } else if (waiting().length !== shown) strip(); clearTimeout(talking); talking = setTimeout(() => tell("changed"), 120);
 }
 function save() {
   const l = waiting(); if (!l.length) return; const d = now;
@@ -150,30 +163,34 @@ let shown = 0, band = null, bandReady = false, size = { w: 420, h: 96 }, frame =
 function strip(state = "") {
   clearTimeout(closing); const count = shown = waiting().length; if (!view || (!count && !state)) { if (band && win && !win.isDestroyed()) win.contentView.removeChildView(band); if (bandReady) band.webContents.send("strip", { count: 0 }); return; }
   if (!band) { band = new WebContentsView({ webPreferences: { preload: path.join(here, "strip.cjs"), focusOnNavigation: false, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } }); band.setBackgroundColor("#00000000"); band.webContents.loadURL("lume://app/strip.html"); }
-  win.contentView.addChildView(band); laid(); if (bandReady) band.webContents.send("strip", { count, state, h: frame?.h, c: frame?.c }); if (state === "saved") closing = setTimeout(() => strip(), 1900);
+  win.contentView.addChildView(band); laid(); if (bandReady) band.webContents.send("strip", { count, state, last: newest, fresh: Date.now() - settled < 500, h: frame?.h, c: frame?.c }); if (state === "saved") closing = setTimeout(() => strip(), 1900);
 }
 const laid = () => { if (band && frame) band.setBounds(frame.width > 0 ? { x: Math.round(frame.x + frame.width - size.w), y: Math.round(frame.y + frame.height - size.h), width: size.w, height: size.h } : { x: 0, y: 0, width: 0, height: 0 }); };
 ipcMain.on("strip", (e, what, w, h) => {
   if (!band || e.sender !== band.webContents) return;
-  if (what === "ready") { bandReady = true; if (view) strip(); } else if (what === "save") save(); else if (what === "discard") discard(); else if (what === "size" && w > 0 && h > 0) { size = { w: Math.min(900, Math.round(w)), h: Math.min(300, Math.round(h)) }; laid(); }
+  if (what === "ready") { bandReady = true; if (view) strip(); } else if (what === "save") { if (Date.now() - settled >= 450) save(); } else if (what === "discard") discard(); else if (what === "size" && w > 0 && h > 0) { size = { w: Math.min(900, Math.round(w)), h: Math.min(300, Math.round(h)) }; laid(); }
 });
 
-function leave() { picked = null; if (view) { const v = view; view = null; now = null; strip(); win.contentView.removeChildView(v); v.webContents.close(); } }
+// A page of the network that stood in a frame may have left a worker behind, which would go on without it.
+const quiet = () => session.fromPartition("persist:entregas").clearStorageData({ storages: ["serviceworkers"] }).catch(() => {});
+function leave() { picked = null; if (view) { const v = view; view = null; now = null; newest = ""; strip(); win.contentView.removeChildView(v); v.webContents?.close(); quiet(); } }
 
 function go(d) {
   const v = store.head(d.project, d.id, d.n), open = v?.main ? d.page : v?.open; if (!v || (v.main && !(typeof open === "string" && store.file(d.project, d.id, d.n, open.split(/[?#]/)[0])))) return false;
   leave(); if (!v.main) { seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); remember(); }
   if (!open) return true;
   now = { project: d.project, id: d.id, n: d.n };
-  const mine = view = new WebContentsView({ webPreferences: { partition: "persist:entregas", preload: path.join(here, "delivery.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } });
+  const mine = view = new WebContentsView({ webPreferences: { partition: "persist:entregas", safeDialogs: true, focusOnNavigation: false, preload: path.join(here, "delivery.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } });
   const host = hostOf(now), wc = mine.webContents, same = u => { try { const x = new URL(u); return x.protocol === "entrega:" && x.hostname === host; } catch { return false; } };
-  const out = u => { if (/^https?:\/\//i.test(u)) shell.openExternal(u); };
+  // a link opens in the browser of the person when they click it, once for each click
+  let hand = 0; wc.on("input-event", (_e, i) => { if (/^(mouse(Down|Up)|(raw)?KeyDown|touch(Start|End)|gestureTap)$/i.test(i.type)) hand = Date.now(); }); const out = u => { if (/^https?:\/\//i.test(u) && Date.now() - hand < 1500) { hand = 0; shell.openExternal(u); } };
   wc.on("will-navigate", e => { if (!same(e.url)) { e.preventDefault(); out(e.url); } });
   wc.on("will-frame-navigate", e => { if (!e.isMainFrame && /^(file|lume):/i.test(e.url)) e.preventDefault(); });
   wc.setWindowOpenHandler(({ url }) => { if (same(url)) setImmediate(() => { if (view === mine) wc.loadURL(url); }); else out(url); return { action: "deny" }; });
   const moved = () => { if (view === mine) tell("moved", { back: wc.navigationHistory.canGoBack(), page: pageOf(wc.getURL()) }); };
   wc.on("did-navigate", moved); wc.on("did-navigate-in-page", moved);
-  wc.on("did-fail-load", (_e, code, why, _u, main) => { if (main && code !== -3 && view === mine) tell("broke", why); });
+  wc.on("did-fail-load", (_e, code, why, _u, main) => { if (main && code !== -3 && view === mine) tell("broke", `A página não abriu: ${why}`); });
+  wc.once("destroyed", () => { if (view === mine) { leave(); tell("broke", "A página se fechou."); } }); wc.on("will-prevent-unload", e => e.preventDefault());
   wc.on("render-process-gone", (_e, i) => { if (view === mine && i.reason !== "clean-exit") tell("broke", "A página parou de responder e foi encerrada."); });
   wc.on("before-input-event", (e, k) => { if (k.type === "keyDown" && k.key === "F12") wc.toggleDevTools(); if (k.type === "keyDown" && k.control && !k.alt && !k.shift && k.key.toLowerCase() === "s" && waiting().length) { e.preventDefault(); save(); } });
   win.contentView.addChildView(mine); mine.setBounds({ x: 0, y: 0, width: 0, height: 0 });
@@ -184,25 +201,25 @@ function go(d) {
   return true;
 }
 
-// A delivery without a cover gets one: its page is opened once, unseen, without sound and with a memory of its own, and photographed.
-const tried = new Set(); let drawingNow = false;
+// A delivery without a cover gets one: its page is opened once, unseen, without sound or network and with a memory of its own, and photographed.
+const tried = new Set(), failed = d => `${drawing(d)}.nao`; let drawingNow = false, shooting = null;
 async function drawCovers() {
   if (drawingNow || !store || !app.isReady()) return; const mine = store; drawingNow = true;
   try {
-    for (let d; store === mine && (d = store.list().find(x => x.open && !x.cover && !tried.has(hostOf(x)) && !fs.existsSync(drawing(x))));) {
-      tried.add(hostOf(d));
-      const w = new BrowserWindow({ width: 1280, height: 720, show: false, webPreferences: { offscreen: { deviceScaleFactor: 1.5 }, partition: "covers", sandbox: true, contextIsolation: true, nodeIntegration: false } }), wc = w.webContents, host = hostOf(d);
+    for (let d; store === mine && (d = store.list().find(x => x.open && !x.cover && !tried.has(hostOf(x)) && !fs.existsSync(drawing(x)) && !fs.existsSync(failed(x))));) {
+      tried.add(hostOf(d)); shooting = d;
+      const w = new BrowserWindow({ width: 1280, height: 720, show: false, webPreferences: { offscreen: { deviceScaleFactor: 1.5 }, partition: "covers", disableDialogs: true, sandbox: true, contextIsolation: true, nodeIntegration: false } }), wc = w.webContents, host = hostOf(d);
       let last = null; wc.setAudioMuted(true); wc.on("dom-ready", () => { wc.insertCSS("html { scrollbar-width: none !important; }").catch(() => {}); }); wc.setFrameRate(10); wc.on("paint", (_e, _r, i) => { last = i; }); wc.setWindowOpenHandler(() => ({ action: "deny" }));
       wc.on("will-navigate", e => { if (new URL(e.url).hostname !== host) e.preventDefault(); });
       try {
         await Promise.race([wc.loadURL(`entrega://${host}/${d.open}`), new Promise(y => setTimeout(y, 12000))]); await new Promise(y => setTimeout(y, 2500));
-        if (store === mine && last && !last.isEmpty()) { fs.mkdirSync(path.dirname(drawing(d)), { recursive: true }); fs.writeFileSync(drawing(d), last.toJPEG(86)); tell("changed"); }
+        if (store === mine) { fs.mkdirSync(path.dirname(drawing(d)), { recursive: true }); if (last && !last.isEmpty()) { fs.writeFileSync(drawing(d), last.toJPEG(86)); tell("changed"); } else fs.writeFileSync(failed(d), ""); }
       } catch { /* it stays without a picture */ }
       if (!w.isDestroyed()) w.destroy();
     }
-  } finally { drawingNow = false; }
+  } finally { drawingNow = false; shooting = null; }
 }
-const pageOf = u => { try { const x = new URL(u); return pathOf(x) + x.search + x.hash; } catch { return ""; } };
+const pageOf = u => { try { const x = new URL(u); return (pathOf(x) + x.search + x.hash).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").slice(0, 300); } catch { return ""; } };
 
 // The three buttons of the window lie on the wall, whatever its paint is.
 const controls = () => ({ color: "#00000000", symbolColor: nativeTheme.shouldUseDarkColors ? "#f2f4f3" : "#1c2221", height: 48 });
@@ -211,7 +228,7 @@ nativeTheme.on("updated", () => { if (win && !win.isDestroyed()) win.setTitleBar
 // Only the shell may ask for these.
 const ask = (name, f) => ipcMain.handle(name, (e, ...a) => { if (!win || e.sender !== win.webContents || !e.senderFrame?.url.startsWith("lume://app/")) throw new Error("not for you"); return f(...a); });
 const known = d => { if (!d || !isName(d.project) || !isName(d.id) || !Number.isInteger(d.n)) throw new Error("no such delivery"); return d; };
-ask("all", () => (store ? { folder: store.root, list: listed(), said: said(), notices: notices(store, seen).filter((x, i) => x.unread || i < 30), bell: { sound: prefs().sound, boot: boot() } } : { folder: null, lost, usual: usual(), exists: Store.is(usual()), list: [], said: {} }));
+ask("all", () => (store ? { folder: store.root, list: listed(), said: said(), newer, pending: waiting().map(([key, x]) => ({ key, ...x })), notices: notices(store, seen).filter((x, i) => x.unread || i < 30), bell: { sound: prefs().sound, boot: boot() } } : { folder: null, lost, usual: usual(), exists: Store.is(usual()), list: [], said: {} }));
 ask("start", async other => {
   let dir = usual();
   if (other) { const r = await dialog.showOpenDialog(win, { title: "Onde ficam as entregas", buttonLabel: "Usar esta pasta", defaultPath: store ? path.dirname(store.root) : app.getPath("documents"), properties: ["openDirectory", "createDirectory"] }); if (r.canceled) return ""; dir = home(r.filePaths[0]); }
@@ -237,13 +254,20 @@ ask("visited", d => { const k = keyOf(known(d)); if (store.head(d.project, d.id,
 ask("read-notices", () => { let some = false; for (const p of store.projects()) { const n = store.notes(p).length; if (n > (seen.words?.[p] || 0)) { (seen.words ||= {})[p] = n; some = true; } } if (some) remember(); });
 ask("prefs", p => { if (typeof p?.boot === "boolean") boot(p.boot); if (typeof p?.sound === "boolean") setPrefs({ sound: p.sound }); ringer.menu(); tell("changed"); });
 ask("try-sound", () => play());
-ask("reveal", async () => { const mine = view; await ready; if (mine && view === mine) mine.setVisible(true); });
+ask("newer", () => { if (!QUIET) shell.openExternal("https://github.com/Casadororo/lume/releases/latest"); });
+ask("reveal", async () => { const mine = view; await ready; if (mine && view === mine) { mine.setVisible(true); mine.webContents?.focus(); } });
 ask("back", () => { if (view?.webContents.navigationHistory.canGoBack()) view.webContents.navigationHistory.goBack(); });
 ask("again", () => view?.webContents.reload());
 ask("place", r => { frame = r; laid(); if (view) view.setBorderRadius(r.round ? 6 : 0); if (view) view.setBounds({ x: Math.round(r.x), y: Math.round(r.y), width: Math.max(0, Math.round(r.width)), height: Math.max(0, Math.round(r.height)) }); });
 ask("pass", (d, on) => { known(d); seen.passed ||= {}; if (on) seen.passed[keyOf(d)] = { n: d.n, given: held(d) }; else delete seen.passed[keyOf(d)]; remember(); tell("changed"); });
 ask("seen-all", l => { for (const d of l) { known(d); seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); } remember(); tell("changed"); });
-ask("run", async d => { const v = store.version(known(d).project, d.id, d.n); if (!v?.run) return "Esta entrega não tem o que executar."; seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); remember(); return QUIET ? "" : shell.openPath(v.run); });
+ask("run", async d => { const v = store.version(known(d).project, d.id, d.n); if (!v?.run) return "Esta entrega não tem o que executar."; const no = await agreed(v.run); if (no) return no; seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); remember(); return QUIET ? "" : shell.openPath(v.run); });
+// A program runs outside of everything that holds a page, so the first time the person sees which one it is, whole, and says yes.
+async function agreed(f) {
+  if (!/^[a-z]:[\\/][^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*$/iu.test(f)) return "O programa desta entrega não está neste computador, então o Lume não o abre."; if (!fs.existsSync(f)) return `O programa não está mais aqui: ${f}`; if (prefs().ran.includes(f)) return "";
+  const { response } = await dialog.showMessageBox(win, { type: "warning", title: "Lume", message: "Executar este programa?", detail: `${f}\n\nEle roda fora do Lume, com acesso aos seus arquivos. O Lume só pergunta na primeira vez de cada programa.`, buttons: ["Executar", "Cancelar"], defaultId: 1, cancelId: 1, noLink: true });
+  if (response !== 0) return "Nada foi executado."; setPrefs({ ran: [...prefs().ran, f] }); return "";
+}
 ask("pick", on => { picked = null; view?.webContents.send("pick", !!on); if (on) view?.webContents.focus(); });
 ask("comment", text => {
   text = String(text).trim().slice(0, 8000); if (!text || !now) return false;
@@ -284,7 +308,7 @@ ipcMain.on("answer", (e, key, value, said, was) => fromPage(e, () => {
 // what the person writes under a choice belongs to that choice, also when it was saved long ago
 ipcMain.on("text", (e, key, t) => fromPage(e, () => {
   key = word(key, 120); const l = drafts[placeOf(now)]?.given[key] || store.answers(now.project, now.id, now.n).get(key), text = prose(t); if (!l) return;
-  chose(key, l.value, { ...(l.question && { question: l.question }), ...(l.choice && { choice: l.choice }), ...(text && { text }), page: pageOf(e.senderFrame.url) }, {});
+  chose(key, l.value, { ...(l.question && { question: l.question }), ...(l.choice && { choice: l.choice }), ...(text && { text }), page: pageOf(e.senderFrame.url) }, {}, true);
 }));
 
 // The window. It is made again each time it opens, so while only the icon is there the app takes little room. behind: only its button in the taskbar, with the number.
@@ -309,17 +333,20 @@ else if (process.argv.includes(CALLED)) { app.relaunch({ args: process.argv.slic
 else {
   // `--tray` is the command of the agent, or Windows at its start: only the icon beside the clock, no window
   app.on("second-instance", (_e, argv) => { if (!argv.includes("--tray")) show(); else { const f = folder(); if (!store && f && fs.existsSync(f)) use(f); else { tell("changed"); drawCovers(); check(); } } });
+  app.on("select-client-certificate", (e, _w, _u, _l, use) => { e.preventDefault(); use(); }); // a site that asks who the person is gets no certificate of theirs
   app.on("window-all-closed", () => { /* it stays beside the clock, and tells what arrives */ });
   app.whenReady().then(() => {
     protocol.handle("lume", own);
     for (const [name, allowed] of [["persist:entregas", ["fullscreen", "pointerLock"]], ["covers", []]]) {
-      const pages = session.fromPartition(name); pages.protocol.handle("entrega", delivered);
+      const pages = session.fromPartition(name); // only the delivery that is open answers, or the one whose picture is taken: another one is no address at all
+      pages.protocol.handle("entrega", q => { const d = name === "covers" ? shooting : now; return d && new URL(q.url).hostname === hostOf(d) ? delivered(q) : none(); });
+      pages.webRequest.onBeforeRequest({ urls: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"] }, (q, go) => go({ cancel: name === "covers" || near(q.url) }));
       pages.setPermissionRequestHandler((_w, p, yes) => yes(allowed.includes(p))); pages.setPermissionCheckHandler((_w, p) => allowed.includes(p));
-      if (name === "covers") pages.on("will-download", e => e.preventDefault());
+      pages.on("will-download", (e, i) => { if (name === "covers" || !i.hasUserGesture()) e.preventDefault(); });
     }
-    session.defaultSession.setPermissionRequestHandler((_w, _p, yes) => yes(false));
+    session.defaultSession.setPermissionRequestHandler((_w, _p, yes) => yes(false)); quiet();
     ringer.start(); const last = folder(); if (last) { if (fs.existsSync(last)) use(last); else lost = last; }
-    if (app.isPackaged && !QUIET && !process.env.LUME_DATA) writeCommand();
+    if (app.isPackaged && !QUIET && !process.env.LUME_DATA) { writeCommand(); lookForNewer(); setInterval(lookForNewer, 864e5).unref(); } if (QUIET) app.on("lume:latest", heard);
     if (process.argv.includes("--tray")) count(); else show();
   });
 }

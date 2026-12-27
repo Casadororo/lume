@@ -8,7 +8,7 @@ the pages it names. Deliver the whole folder again after each change: the app sh
 piece by piece. Only "title" and "chapters" are needed, and every text is plain text (an empty line makes a paragraph).
 
 {
-  "title": "Sucata",  "line": "what the project is, in one sentence",  "cover": "img/front.webp",
+  "title": "The observatory",  "line": "what the project is, in one sentence",  "cover": "img/front.webp",
   "chapters": [{
     "id": "screens",  "name": "Screens",  "line": "one sentence",  "group": "The game",  "cover": "img/screens.webp",
     "pages": [{ "name": "Arsenal", "open": "arsenal.html" }],          pages that open whole; "text" and "picture" may follow
@@ -52,7 +52,7 @@ export function parse(json, has) {
     const bad = why => { wrong.push(`${at} ${why}`); return undefined; };
     if (SHAPES[kind] && kind !== "page" && kind !== "chapter") return shape(v, kind, at);
     if (kind === "yes") return typeof v === "boolean" ? v : bad("is true or false");
-    if (typeof v !== "string" || !v.trim()) return bad("has to be a text");
+    if (typeof v !== "string" || !v.trim()) return bad("has to be a text"); if (v.length > 20000) return bad(`has ${v.length} characters, and there is room for 20000. A page holds the rest`);
     if (kind === "text") return v.trim();
     if (kind === "id") return ID.test(v) ? v : bad(`is "${v}": use small letters, digits and "-", at most 50`);
     if (kind === "day") return DAY.test(v) ? v : bad(`is "${v}": use 2026-12-26 or 2026-12-26T15:50`);

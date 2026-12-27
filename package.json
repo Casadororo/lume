@@ -1,27 +1,37 @@
 {
   "name": "lume",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Where an agent delivers and a person looks: whole web pages, versions and comments",
+  "license": "FSL-1.1-MIT",
+  "author": "Casadororo",
+  "homepage": "https://casadororo.github.io/lume/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Casadororo/lume.git"
+  },
   "private": true,
   "type": "module",
   "main": "app/main.mjs",
   "bin": {
-    "lume": "src/cli.mjs",
-    "vitrine": "src/cli.mjs"
+    "lume": "src/cli.mjs"
   },
   "scripts": {
     "start": "electron .",
     "test": "node --test test/store.test.mjs test/cli.test.mjs",
     "smoke": "electron test/smoke.mjs",
+    "guard": "electron test/guard.mjs",
     "icon": "electron assets/icon.mjs",
     "sound": "node assets/sound.mjs",
-    "dist": "electron-builder --win nsis --publish never"
+    "dist": "node assets/command.mjs && electron-builder --win nsis --publish never",
+    "pictures": "electron demo/pictures.mjs"
   },
   "devDependencies": {
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
   },
-  "author": "lume",
+  "overrides": {
+    "tar": "^8.2.2"
+  },
   "build": {
     "appId": "vitrine",
     "productName": "Lume",
@@ -33,7 +43,15 @@
     "files": [
       "app/**",
       "src/**",
-      "package.json"
+      "package.json",
+      "LICENSE",
+      {
+        "from": "build",
+        "to": "app",
+        "filter": [
+          "lume.exe"
+        ]
+      }
     ],
     "electronLanguages": [
       "pt-BR",
@@ -46,10 +64,18 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "artifactName": "Lume-Setup-${version}.exe",
+      "artifactName": "Lume-Setup.${ext}",
       "createDesktopShortcut": true,
       "include": "assets/installer.nsh",
-      "deleteAppDataOnUninstall": false
-    }
+      "deleteAppDataOnUninstall": false,
+      "packElevateHelper": false
+    },
+    "electronFuses": {
+      "runAsNode": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "publish": null
   }
 }
