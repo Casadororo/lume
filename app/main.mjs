@@ -2,14 +2,14 @@
 // sandboxed, on an origin of its own: entrega://v<n>.<delivery>.<project>.vitrine/ (vitrine was the
 // name of the app, and what a page kept in its storage hangs on this address). It reaches its own files and the
 // network, never the disk, the shell or another delivery.
-import { app, BrowserWindow, WebContentsView, clipboard, dialog, ipcMain, nativeImage, nativeTheme, protocol, session, shell } from "electron";
+import { app, BrowserWindow, WebContentsView, clipboard, dialog, ipcMain, nativeTheme, protocol, session, shell } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { RULES } from "../src/agent.mjs";
-import { keyOf, notices, wording } from "../src/notices.mjs";
+import { keyOf, notices } from "../src/notices.mjs";
 import { Store, isName } from "../src/store.mjs";
 import { choose, data, folder, prefs, setPrefs } from "../src/where.mjs";
 import { bell, boot } from "./bell.mjs";
@@ -20,7 +20,7 @@ const privileges = { standard: true, secure: true, supportFetchAPI: true, stream
 protocol.registerSchemesAsPrivileged([{ scheme: "lume", privileges }, { scheme: "entrega", privileges }]);
 fs.mkdirSync(data(), { recursive: true }); app.setPath("userData", data());
 // the appId of package.json: with another one Windows would hold two apps. An app with data of its own, for a test, is another one.
-if (process.env.LUME_DATA) app.setAppUserModelId("lume.teste"); else { app.setAppUserModelId("vitrine"); app.setToastActivatorCLSID("{8C0B7F0E-57C5-4B7A-9A57-5D1B1C6E9F01}"); }
+if (process.env.LUME_DATA) app.setAppUserModelId("lume.teste"); else app.setAppUserModelId("vitrine");
 if (QUIET) app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion"); // a window outside the screen is still drawn
 
 const TYPES = { html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", json: "application/json", map: "application/json", txt: "text/plain; charset=utf-8", md: "text/plain; charset=utf-8", csv: "text/csv; charset=utf-8", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", avif: "image/avif", ico: "image/x-icon", woff2: "font/woff2", woff: "font/woff", ttf: "font/ttf", otf: "font/otf", wasm: "application/wasm", mp3: "audio/mpeg", ogg: "audio/ogg", wav: "audio/wav", m4a: "audio/mp4", mp4: "video/mp4", webm: "video/webm", pdf: "application/pdf", glb: "model/gltf-binary", gltf: "model/gltf+json" };
@@ -48,11 +48,10 @@ function delivered(request) {
   let p = pathOf(url); if (!p || p.endsWith("/")) p += "index.html";
   const f = store.file(d.project, d.id, d.n, p); return f ? send(f, type(p), request, { "cache-control": "no-cache" }) : none();
 }
-const SHELL = new Set(["index.html", "shell.js", "shell.css", "main-view.js", "main-view.css", "archivo.woff2", "strip.html", "strip.js", "strip.css"]);
+const SHELL = new Set(["index.html", "shell.js", "shell.css", "main-view.js", "main-view.css", "archivo.woff2", "strip.html", "strip.js", "strip.css", "sound.wav"]);
 function own(request) {
   const url = new URL(request.url), p = pathOf(url), [kind, name, ext, n, ...rest] = p.split("/");
   if (SHELL.has(p)) return send(path.join(here, p), type(p), request, { "cache-control": "no-store" });
-  if (p === "sound") return send(path.join(process.env.SystemRoot || "C:/Windows", "Media", "Windows Notify Messaging.wav"), "audio/wav", request);
   if (!store) return none();
   try {
     if (kind === "cover") { const f = store.cover(name, ext, +n); return f ? send(f, type(f), request) : none(); }
@@ -108,10 +107,8 @@ function saw(d, ids) {
 const said = () => Object.fromEntries([...new Set(store.list().map(d => d.project))].map(p => [p, store.feedback(p)]));
 
 // ---- telling the person ----
-let refused = false;
-const ringer = bell({ open: show, window: () => (win && !win.isDestroyed() ? win : null), off: is => { if (refused !== is) { refused = is; tell("changed"); } },
-  play: () => { if (!win) open({ behind: true }); if (win.webContents.isLoading()) win.webContents.once("did-finish-load", () => tell("sound")); else tell("sound"); } });
-function count() { const l = store ? notices(store, seen).filter(x => x.unread) : []; ringer.mark(l.length); const keys = new Set(l.map(x => x.key)); for (const k of ringer.keys()) if (k && !keys.has(k)) ringer.drop(k); }
+const play = () => { if (!win) open({ behind: true }); if (win.webContents.isLoading()) win.webContents.once("did-finish-load", () => tell("sound")); else tell("sound"); };
+const ringer = bell({ open: show, window: () => (win && !win.isDestroyed() ? win : null), play }), count = () => ringer.mark(store ? notices(store, seen).filter(x => x.unread).length : 0);
 // The list in front of the eyes tells by itself what was delivered; a delivery that is open covers it.
 const looking = () => !!win && !win.isDestroyed() && win.isFocused() && !view;
 function check() {
@@ -119,23 +116,11 @@ function check() {
   if (!seen.told) { seen.told = {}; for (const x of notices(store, seen)) { if (seen.main?.[x.key]) seen[x.key] ||= x.n; if (Date.now() - Date.parse(x.at) > 3e5) seen.told[x.key] = Math.max(seen.told[x.key] || 0, x.n); } remember(); } // what was there before the notices were does not ring
   const l = notices(store, seen).filter(x => (seen.told[x.key] || 0) < x.n); if (!l.length) { count(); return; }
   for (const x of l) seen.told[x.key] = Math.max(seen.told[x.key] || 0, x.n); remember();
-  const loud = l.filter(x => x.unread && !x.quiet && (x.kind === "words" || !looking())); if (loud.length && prefs().on) queue = queue.then(() => ring(loud)).catch(e => console.error(e));
+  // with the window closed, its button comes to the taskbar, to carry the number
+  const loud = l.filter(x => x.unread && !x.quiet && (x.kind === "words" || !looking())); if (loud.length) { if (!win) open({ behind: true }); ringer.ring(loud.map(x => x.key)); } count();
 }
-let queue = Promise.resolve();
-async function ring(l) {
-  const mine = store, one = l.length === 1 ? l[0] : null, d = one?.id && store.list().find(x => keyOf(x) === `${one.project}/${one.id}`);
-  // the picture of a page is taken a few seconds after it arrives
-  if (d?.open && !d.cover) for (let i = 0; i < 32 && !fs.existsSync(drawing(d)); i++) await new Promise(y => setTimeout(y, 250));
-  if (store !== mine) return; const unread = new Set(notices(store, seen).filter(x => x.unread).map(x => `${x.key} ${x.n}`)); l = l.filter(x => unread.has(`${x.key} ${x.n}`)); if (!l.length) return;
-  const file = one && d ? store.cover(d.project, d.id, d.n) || (fs.existsSync(drawing(d)) ? drawing(d) : null) : null; let picture = null;
-  if (file) try { picture = await nativeImage.createThumbnailFromPath(file, { width: 728, height: 410 }); if (picture.isEmpty()) picture = null; } catch { /* without a picture */ }
-  let more = {}; if (one?.kind === "main") { const x = news(d), given = new Set(store.feedback(d.project).filter(f => f.kind === "choice" && f.delivery === d.id).map(f => f.key)); more = { pieces: Object.keys(x.marks).length, questions: x.questions.filter(q => !given.has(q)).length }; }
-  ringer.ring(wording(l, more), !one ? "" : one.kind === "words" ? (one.id ? `${one.project}/${one.id}` : one.key) : one.key, picture);
-  if (!win) open({ behind: true }); if (!win.isFocused()) win.flashFrame(true);
-}
-// From a notice, the icon beside the clock or the shortcut: the window in front, and in it what was asked for ("project/id", or "project#" for words alone).
-let wanted = null;
-function show(key = "") { if (prefs().left) setPrefs({ left: false }); if (key) wanted = key; if (!win) open(); else { if (win.isMinimized()) win.restore(); if (!QUIET) { win.show(); win.focus(); } if (key) tell("open"); } }
+// From the icon beside the clock or the shortcut: the window in front.
+function show() { if (prefs().left) setPrefs({ left: false }); if (!win) open(); else { if (win.isMinimized()) win.restore(); if (!QUIET) { win.show(); win.focus(); } } }
 
 // ---- choices made in a page ----
 // They wait here, on the disk too, until the person saves them or puts them back. { "project/id/version": { given: { key: { value, question, choice, text, page } },
@@ -226,7 +211,7 @@ nativeTheme.on("updated", () => { if (win && !win.isDestroyed()) win.setTitleBar
 // Only the shell may ask for these.
 const ask = (name, f) => ipcMain.handle(name, (e, ...a) => { if (!win || e.sender !== win.webContents || !e.senderFrame?.url.startsWith("lume://app/")) throw new Error("not for you"); return f(...a); });
 const known = d => { if (!d || !isName(d.project) || !isName(d.id) || !Number.isInteger(d.n)) throw new Error("no such delivery"); return d; };
-ask("all", () => (store ? { folder: store.root, list: listed(), said: said(), notices: notices(store, seen).filter((x, i) => x.unread || i < 30), bell: { on: prefs().on, sound: prefs().sound, boot: boot(), refused } } : { folder: null, lost, usual: usual(), exists: Store.is(usual()), list: [], said: {} }));
+ask("all", () => (store ? { folder: store.root, list: listed(), said: said(), notices: notices(store, seen).filter((x, i) => x.unread || i < 30), bell: { sound: prefs().sound, boot: boot() } } : { folder: null, lost, usual: usual(), exists: Store.is(usual()), list: [], said: {} }));
 ask("start", async other => {
   let dir = usual();
   if (other) { const r = await dialog.showOpenDialog(win, { title: "Onde ficam as entregas", buttonLabel: "Usar esta pasta", defaultPath: store ? path.dirname(store.root) : app.getPath("documents"), properties: ["openDirectory", "createDirectory"] }); if (r.canceled) return ""; dir = home(r.filePaths[0]); }
@@ -250,10 +235,8 @@ ask("choose", (d, question, pick, text) => {
 });
 ask("visited", d => { const k = keyOf(known(d)); if (store.head(d.project, d.id, d.n)?.main && (seen[k] || 0) < d.n) { seen[k] = d.n; remember(); } });
 ask("read-notices", () => { let some = false; for (const p of store.projects()) { const n = store.notes(p).length; if (n > (seen.words?.[p] || 0)) { (seen.words ||= {})[p] = n; some = true; } } if (some) remember(); });
-ask("wanted", () => { const k = wanted; wanted = null; return k; });
-ask("prefs", p => { if (typeof p?.boot === "boolean") boot(p.boot); setPrefs(Object.fromEntries(["on", "sound"].filter(k => typeof p?.[k] === "boolean").map(k => [k, p[k]]))); ringer.menu(); tell("changed"); });
-ask("try-notice", () => ringer.ring({ title: "É assim que o Lume avisa", text: "Quando o agente entregar algo ou mandar um recado, aparece aqui.", from: "" }));
-ask("windows-notices", () => { if (!QUIET) shell.openExternal("ms-settings:notifications"); });
+ask("prefs", p => { if (typeof p?.boot === "boolean") boot(p.boot); if (typeof p?.sound === "boolean") setPrefs({ sound: p.sound }); ringer.menu(); tell("changed"); });
+ask("try-sound", () => play());
 ask("reveal", async () => { const mine = view; await ready; if (mine && view === mine) mine.setVisible(true); });
 ask("back", () => { if (view?.webContents.navigationHistory.canGoBack()) view.webContents.navigationHistory.goBack(); });
 ask("again", () => view?.webContents.reload());
@@ -305,17 +288,16 @@ ipcMain.on("text", (e, key, t) => fromPage(e, () => {
 }));
 
 // The window. It is made again each time it opens, so while only the icon is there the app takes little room. behind: only its button in the taskbar, with the number.
-let leaving = false;
 function open({ behind = false } = {}) {
   win = new BrowserWindow({ width: 1500, height: 940, minWidth: 860, minHeight: 560, show: false, title: "Lume", autoHideMenuBar: true, backgroundColor: nativeTheme.shouldUseDarkColors ? "#2b3130" : "#d8dddc", titleBarStyle: "hidden", titleBarOverlay: controls(), ...(QUIET && { x: -8000, y: 0, skipTaskbar: true, focusable: false }),
     webPreferences: { preload: path.join(here, "shell.cjs"), autoplayPolicy: "no-user-gesture-required", sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } });
   win.removeMenu();
   win.webContents.on("will-navigate", e => e.preventDefault()); win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("before-input-event", (_e, k) => { if (k.type === "keyDown" && k.key === "F12") win.webContents.toggleDevTools(); });
-  win.once("ready-to-show", () => { if (QUIET) win.showInactive(); else if (behind) { win.setOpacity(0); win.showInactive(); win.minimize(); win.setOpacity(1); } else win.show(); count(); if (behind && !QUIET && !win.isFocused()) win.flashFrame(true); });
-  win.on("close", () => { leave(); if (!leaving && !QUIET && !prefs().knows) { setPrefs({ knows: true }); ringer.ring({ title: "O Lume continua ligado", text: "Ele fica ao lado do relógio e avisa quando algo chegar. Para desligar, clique nele com o botão direito e escolha Sair.", from: "" }, "", null, true); } });
+  win.once("ready-to-show", () => { if (QUIET) win.showInactive(); else if (behind) { win.setOpacity(0); win.showInactive(); win.minimize(); win.setOpacity(1); } else win.show(); count(); });
+  win.on("close", () => leave());
   win.on("closed", () => { win = null; view = null; band?.webContents?.close(); band = null; bandReady = false; });
-  win.on("focus", () => { win.flashFrame(false); tell("changed"); });
+  win.on("focus", () => { tell("changed"); });
   win.loadURL("lume://app/index.html");
 }
 
@@ -328,7 +310,6 @@ else {
   // `--tray` is the command of the agent, or Windows at its start: only the icon beside the clock, no window
   app.on("second-instance", (_e, argv) => { if (!argv.includes("--tray")) show(); else { const f = folder(); if (!store && f && fs.existsSync(f)) use(f); else { tell("changed"); drawCovers(); check(); } } });
   app.on("window-all-closed", () => { /* it stays beside the clock, and tells what arrives */ });
-  app.on("before-quit", () => { leaving = true; });
   app.whenReady().then(() => {
     protocol.handle("lume", own);
     for (const [name, allowed] of [["persist:entregas", ["fullscreen", "pointerLock"]], ["covers", []]]) {

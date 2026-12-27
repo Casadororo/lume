@@ -7,10 +7,9 @@ abrir. A conversa continua no chat do Claude Code, e o app não precisa estar ab
 - **Duas visões de cada projeto:** em **Páginas**, as entregas avulsas, para olhar uma vez. Em **Principal**, a página que fica e
   cresce: os capítulos, cada peça com as versões de antes e o motivo de terem saído, as perguntas que esperam você e as decisões
   com as suas palavras. Só o que mudou desde a sua última visita aparece marcado.
-- **Avisos:** o que chega aparece num aviso do Windows, com som, e o número de novidades fica no ícone, na barra de tarefas e ao
-  lado do relógio. O agente também manda recados. Clicar no aviso abre a página. Se as
-  notificações do Windows estiverem desligadas, o app toca o som ele mesmo. Fechar a janela não desliga o app: ele fica ao
-  lado do relógio. Para desligar, botão direito no ícone, **Sair**. O som e o resto se escolhem em **Avisos**, no alto da janela.
+- **Avisos:** quando algo chega, o Lume toca um som e põe o número de novidades no ícone, na barra de tarefas e ao lado do relógio.
+  O agente também manda recados, que ficam em **Avisos**, no alto da janela. O som é do próprio app e não depende das notificações do
+  Windows; ele se desliga em **Avisos**. Fechar a janela não desliga o app: para isso, botão direito no ícone ao lado do relógio, **Sair**.
 - **Versões:** cada entrega é uma cópia congelada. As antigas continuam abrindo.
 - **Escolhas na página:** o que você escolhe fica marcado e uma barra no canto pergunta se salva ou descarta. Só o que você salva vai
   para o agente, com a pergunta e a resposta escritas como estavam na página. Uma opção como “bom, mas mude algo” abre um campo

@@ -75,19 +75,19 @@ function rail() {
     home.folder ? el("div", { id: "menu", popover: "auto" }, item("Copiar instruções do agente", async () => { await app.rules(); note("Instruções copiadas. Cole no CLAUDE.md do projeto."); }), item("Abrir a pasta", () => app.show(), home.folder), item("Trocar de pasta", () => start(true))) : null);
 }
 
-// What arrived, the newest first, and how to be told. The words of the agent are read when this opens; a delivery, when it is looked at.
-let lit = new Set(), tested = false;
+// What arrived, the newest first, and the sound. The words of the agent are read when this opens; a delivery, when it is looked at.
+let lit = new Set();
 function news() {
   const id = x => `${x.key} ${x.n}`, box = $("#news"), top = box.querySelector("ol")?.scrollTop || 0, d = x => all.find(d => x.id && d.project === x.project && d.id === x.id);
   const row = x => { const on = x.unread || lit.has(id(x)), inside = [el("div", { className: "from" }, on ? el("b", {}, "Novo, ") : null, `${{ words: "recado de ", main: "página principal de " }[x.kind] || ""}${x.project}, ${when(x.at)}${x.kind !== "words" && x.n > 1 ? `, versão ${x.n}` : ""}`), x.title ? el("strong", {}, x.title) : null, x.text ? el("p", {}, x.text) : null];
     return el("li", {}, d(x) ? el("button", { onclick: () => { box.hidePopover(); goTo(`${x.project}/${x.id}`); } }, ...inside) : el("div", {}, ...inside)); };
-  const check = (key, name, off) => { const i = el("input", { type: "checkbox", checked: home.bell[key], disabled: !!off, onchange: () => app.prefs({ [key]: i.checked }) }); return el("label", {}, i, name); };
-  fill(box, home.notices.length ? el("ol", {}, ...home.notices.map(row)) : el("p", { className: "hint" }, "Nada chegou ainda. O que o agente entregar, ou o recado que ele mandar, aparece aqui e num aviso do Windows."),
-    el("div", { className: "how" }, check("on", "Avisar no Windows quando chegar algo"), check("sound", "Com som", !home.bell.on), check("boot", "Abrir junto com o Windows"), el("button", { className: "bare", onclick: () => { app.tryNotice(); tested = true; news(); } }, "Mandar um aviso de teste"),
-      tested || home.bell.refused ? el("p", {}, home.bell.refused ? "As notificações do Windows estão desligadas. O Lume toca o som e põe o número no ícone por conta própria; para ver também o aviso na tela, ligue-as. " : "Não apareceu ou não tocou? O Windows deve estar em “Não perturbe”. Desligue, ou ponha o Lume nos avisos prioritários, que passam mesmo assim. ", el("button", { className: "link", onclick: () => app.windowsNotices() }, "Abrir os ajustes do Windows")) : null));
+  const check = (key, name) => { const i = el("input", { type: "checkbox", checked: home.bell[key], onchange: () => app.prefs({ [key]: i.checked }) }); return el("label", {}, i, name); };
+  fill(box, home.notices.length ? el("ol", {}, ...home.notices.map(row)) : el("p", { className: "hint" }, "Nada chegou ainda. O que o agente entregar, ou o recado que ele mandar, aparece aqui."),
+    el("div", { className: "how" }, check("sound", "Tocar um som quando chegar algo"), check("boot", "Abrir junto com o Windows"), el("button", { className: "bare", onclick: () => app.trySound() }, "Ouvir o som"),
+      el("p", {}, "Fechar a janela não desliga o Lume. Para desligar, clique com o botão direito no ícone ao lado do relógio e escolha Sair.")));
   if (box.querySelector("ol")) box.querySelector("ol").scrollTop = top;
 }
-$("#news").addEventListener("beforetoggle", e => { if (e.newState !== "open") return; tested = false; lit = new Set(home.notices.filter(x => x.unread && x.kind === "words").map(x => `${x.key} ${x.n}`)); news(); if (lit.size) app.readNotices(); });
+$("#news").addEventListener("beforetoggle", e => { if (e.newState !== "open") return; lit = new Set(home.notices.filter(x => x.unread && x.kind === "words").map(x => `${x.key} ${x.n}`)); news(); if (lit.size) app.readNotices(); });
 
 // Where a notice leads: the page, open; the main page of its project; or, for words alone, the list of notices.
 async function goTo(key) {
@@ -96,7 +96,6 @@ async function goTo(key) {
   if (d.open) { if (!d.main) view = "pages"; await enter(d, d.n); return; }
   if (at) await leave(); if (d.main) { project = scope() === d.project ? project : d.project; view = "main"; } else { view = "pages"; shown = d.id && key; } draw(); $("#home").scrollTop = 0;
 }
-const asked = async () => { const key = await app.wanted(); if (key) goTo(key); };
 
 const start = async other => { const t = await app.start(other); if (t) { project = ""; note(t); } load(); };
 const welcome = () => el("div", { className: "empty" }, sign("Onde ficam as entregas?"),
@@ -218,8 +217,8 @@ new ResizeObserver(place).observe($("#stage"));
 // Only what changed is drawn again, so a delivery that arrives does not take the words you are writing.
 let last = ""; const take = s => { const was = new Set(all.filter(d => d.isNew).map(d => keyOf(d) + d.n)); last = JSON.stringify(s) + JSON.stringify(at); all = s.list; said = s.said; home = s; if ($("#news").matches(":popover-open")) news(); for (const [k] of books) if (!all.some(d => d.main && k.startsWith(`${keyOf(d)}/`))) books.delete(k); if (project && !all.some(d => d.project === project)) project = ""; if (!document.hasFocus() && all.some(d => d.isNew && !was.has(keyOf(d) + d.n))) shown = ""; };
 async function load() { const s = await app.all(); if (JSON.stringify(s) + JSON.stringify(at) === last) return; take(s); if (at && !home.folder) { leave(); return; } if (at) { bar(); const f = document.activeElement?.matches?.("#talk textarea"); talk(); if (f) $("#talk textarea").focus(); } else draw(); }
-app.on("changed", load); app.on("open", asked); app.on("named", ({ place, names }) => { if (!at || place !== `${at.project}/${at.id}/${at.n}`) return; for (const x of names) called.set(`${place}/${x.key}`, x); talk(); }); app.on("sound", () => { new Audio("sound").play().catch(e => console.error("no sound:", e.message)); });
+app.on("changed", load); app.on("named", ({ place, names }) => { if (!at || place !== `${at.project}/${at.id}/${at.n}`) return; for (const x of names) called.set(`${place}/${x.key}`, x); talk(); }); app.on("sound", () => { new Audio("sound.wav").play().catch(e => console.error("no sound:", e.message)); });
 app.on("moved", p => { page = p; if (at) bar(); });
 app.on("broke", why => { say(`A página não abriu: ${why}`); app.place({ x: 0, y: 0, width: 0, height: 0 }); });
 app.on("picked", p => { picking = false; pick = p; if (!at) return; if (p && wide) { wide = false; $("#room").classList.remove("wide"); bar(); } talk(); if (p) $("#talk textarea").focus(); });
-load().then(asked);
+load();

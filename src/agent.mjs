@@ -19,7 +19,7 @@ O que é permanente vai na página principal do projeto, com \`lume main <pasta>
 versões de antes, as perguntas que esperam o dono e as decisões com as palavras dele. Uma entrega avulsa é para olhar uma vez; a
 principal, para voltar. Entregue-a de novo quando algo nela mudar. \`lume main --help\` mostra o formato.
 
-Cada entrega já avisa o dono no Windows, com som, então entregue quando estiver pronto para olhar, e não a cada passo; um conserto
+Cada entrega já avisa o dono, com um som e um número no ícone do Lume, então entregue quando estiver pronto para olhar, e não a cada passo; um conserto
 pequeno vai com \`--quiet\`. Quando precisar do dono sem ter o que entregar (uma decisão que trava o trabalho, o fim de algo
 demorado), mande \`lume notify "o que você precisa dele"\`, com \`--id <entrega>\` se houver uma página para abrir.
 `;

@@ -19,10 +19,10 @@ const HELP = `lume: deliver something for the person to look at, and read what t
       --id name          the same id again makes a new version (default: from the title)
       --run file         a button that opens this program; the folder may then be left out
       --weight 1         more weight stands higher among what is new
-      --quiet            it is counted as new, but Windows says nothing (for a small repair)
+      --quiet            it is counted as new, without the sound (for a small repair)
   lume main <folder>     the main page of the project, which stays and grows: chapters, pieces, questions, decisions.
                          lume main --help shows what its main.json holds
-  lume notify "..."      a notice in Windows, with sound, on the person's screen: when you need them, or something long has ended.
+  lume notify "..."      a word to the person, with a sound and a number on the icon: when you need them, or something long has ended.
                          A delivery already gives one by itself. --id name opens that delivery
   lume feedback          the new comments and answers, then marks them read (--peek does not mark, --all shows every one)
   lume list              what was delivered
@@ -57,7 +57,7 @@ try {
     const d = new Store().deliver({ ...o, project: project(o.project), from, main: what === "main" });
     console.log(d.same ? `Nothing changed: ${d.project}/${d.id} is still version ${d.n}` : `Delivered: ${d.project}/${d.id}, version ${d.n}`); if (!d.same) wake();
   } else if (what === "notify") {
-    const p = project(o.project); new Store().note(p, from, o.id); console.log(prefs().on ? `The person is told, for ${p}` : `Written down for ${p}, but the person has turned the notices off`); wake();
+    const p = project(o.project); new Store().note(p, from, o.id); console.log(`The person is told, for ${p}${prefs().sound ? "" : ", without a sound: they turned it off"}`); wake();
   } else if (what === "feedback") {
     const s = new Store(), p = project(o.project), l = o.all ? s.feedback(p) : s.take(p, { peek: o.peek });
     console.log(l.length ? s.words(p, l) : `Nothing ${o.all ? "" : "new "}was said about ${p}`);
