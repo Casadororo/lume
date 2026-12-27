@@ -4,9 +4,14 @@ export const RULES = `## Entregas no Lume
 Quando houver algo que valha a atenção do dono (uma página, um protótipo, uma comparação, uma versão do jogo), entregue no
 Lume: \`lume deliver <pasta ou pagina.html> --title "..." --text "o que é e o que olhar"\`. A página é livre (HTML, CSS, JS,
 3D, som), e a pasta leva tudo o que ela usa. O mesmo \`--id\` faz uma versão nova. Um programa vai com \`--run <arquivo>\`.
-Quando o dono disser que comentou, leia com \`lume feedback\`: \`comment\` é palavra do dono; \`answer\` é um dado que a página
-gravou com \`window.lume?.answer("chave", valor)\`; \`the person answered\` é a escolha do dono numa pergunta. O resto está em
-\`lume --help\`.
+Quando o dono disser que comentou, leia com \`lume feedback\`: \`comment\` é palavra do dono; \`answer\` é uma escolha dele dentro da
+página; \`the person answered\` é a escolha dele numa pergunta. O resto está em \`lume --help\`.
+
+Para pedir escolhas numa página, basta o HTML: \`<fieldset data-lume="corte"><legend>Qual corte?</legend><button
+data-value="fino">Fino</button>...</fieldset>\`. O Lume marca o escolhido com \`aria-pressed="true"\` (dê estilo a isso), pergunta ao
+dono se salva ou descarta, e traz as marcas de volta quando ele reabre, também numa versão nova. \`data-many\` deixa escolher vários;
+campos de formulário também servem. Não guarde escolhas em localStorage nem faça um botão de salvar. Se a página desenha tudo em JS:
+\`lume.answer("chave", valor, { question, choice })\` e \`lume.watch(respostas => redesenhar)\`.
 
 O que é permanente vai na página principal do projeto, com \`lume main <pasta>\`: os capítulos, o estado de cada peça com as
 versões de antes, as perguntas que esperam o dono e as decisões com as palavras dele. Uma entrega avulsa é para olhar uma vez; a

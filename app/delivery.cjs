@@ -1,7 +1,93 @@
-// Runs beside the page of a delivery. The page gets one thing: lume.answer(key, value).
-const { contextBridge, ipcRenderer } = require("electron");
-for (const name of ["lume", "vitrine"]) contextBridge.exposeInMainWorld(name, { answer: (key, value) => ipcRenderer.send("answer", String(key), value) }); // vitrine: the name of before, in pages that exist
+// Runs beside the page of a delivery. The page gets lume.answer(key, value), lume.answers() and lume.watch(f), and the marks of whatever
+// carries data-lume. An answer waits in the app, marked in the page, until the person saves it or puts it back.
+const { contextBridge, ipcRenderer, webFrame } = require("electron");
+let answers = ipcRenderer.sendSync("answers") || {}, last = null; const watchers = [];
 
+const clean = (s, n = 160) => String(s || "").trim().replace(/\s+/g, " ").slice(0, n);
+const near = el => { for (let e = el, i = 0; e && i < 4; e = e.parentElement, i++) { const t = clean(e.getAttribute?.("aria-label") || e.getAttribute?.("alt") || e.innerText, 120); if (t) return t; } return ""; };
+
+// ---- what was asked and what was chosen, in the words of the page ----
+const HEADS = "legend,h1,h2,h3,h4,h5,h6,dt,summary,[data-question]", TYPED = "select,textarea,input:not([type=radio],[type=checkbox],[type=button],[type=submit])";
+function questionOf(el) {
+  if (el.matches?.(TYPED)) { const own = clean(el.getAttribute("aria-label") || el.labels?.[0]?.innerText); if (own) return own; }
+  for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+    if (e !== el && e.matches("fieldset,form,section,article,[role=group],[role=radiogroup],[data-lume]")) { const by = e.getAttribute("aria-labelledby"), name = clean(e.getAttribute("aria-label") || (by && document.getElementById(by)?.innerText)); if (name) return name; }
+    const before = [...e.querySelectorAll(HEADS)].filter(h => !h.contains(el) && (h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)).at(-1); if (before) return clean(before.dataset.question || before.innerText);
+  }
+  return "";
+}
+function choiceOf(el) {
+  if (el.matches?.("select")) return clean([...el.selectedOptions].map(o => o.text).join(", ")); if (el.matches?.(TYPED)) return ""; if (el.matches?.("input")) return clean(el.labels?.[0]?.innerText || el.getAttribute("aria-label"));
+  return near(el.closest?.("button,label,a,[role=button],[role=radio],[role=option],[data-value],[data-v]") || el);
+}
+
+// Many pages carry the key in an attribute of the group, and the value in one of the button.
+function named(key, value) {
+  const short = key.split("/").at(-1), g = [key, short].flatMap(k => ["data-lume", "data-key", "data-id", "id", "name"].map(a => `[${a}="${CSS.escape(k)}"]`)).map(q => document.querySelector(q)).find(Boolean); if (!g) return null;
+  const b = ["string", "number"].includes(typeof value) && [...g.querySelectorAll("button,label,option,input,a,[data-value],[data-v]")].find(e => [...e.attributes].some(a => a.value === String(value)) || clean(e.innerText) === String(value)); return { question: questionOf(b || g.querySelector("button,input,select,textarea,[data-value]") || g), choice: b ? choiceOf(b) : "" };
+}
+
+// A page may keep its choices in localStorage by itself. What stood there before the click is kept with the answer, so it can be put back.
+const kept = () => { try { if (localStorage.length > 200) return null; const all = { ...localStorage }; return Object.values(all).reduce((n, v) => n + v.length, 0) > 2e5 ? null : all; } catch { return null; } };
+const changed = before => { const now = before && kept(), was = {}; if (now) for (const k of new Set([...Object.keys(before), ...Object.keys(now)])) if (before[k] !== now[k]) was[k] = before[k] ?? null; return was; };
+const touch = e => { if (e.type !== "keydown" || /^(Enter| |Arrow.*)$/.test(e.key)) last = { el: e.target, at: performance.now(), before: kept() }; };
+for (const type of ["pointerdown", "keydown", "focusin"]) addEventListener(type, touch, true);
+addEventListener("click", e => { if (!last || performance.now() - last.at > 1000) touch(e); else last = { ...last, el: e.target, at: performance.now(), given: 0 }; }, true);
+addEventListener("change", e => { last = { before: null, ...last, el: e.target, at: performance.now(), given: 0 }; }, true);
+
+function answer(key, value, words) {
+  key = String(key); const by = last && performance.now() - last.at < 1000 && last.el?.nodeType === 1 ? last : null; answers = { ...answers, [key]: value };
+  if (by) by.given = (by.given || 0) + 1;
+  setTimeout(() => { // when the page has done its own part too
+    // one click that gives many answers ("take all") says nothing about each of them, but the page may have a name for the key
+    const known = named(key, value), el = by?.given === 1 ? by.el : null, plain = ["string", "number"].includes(typeof value);
+    ipcRenderer.send("answer", key, value, { question: clean(words?.question) || known?.question || (el ? questionOf(el) : ""), choice: clean(words?.choice) || (plain && (known?.choice || (el ? choiceOf(el) : ""))) || "" }, changed(by?.before));
+  });
+}
+const api = { answer, answers: () => answers, watch: f => { watchers.push(f); f(answers); } };
+for (const name of ["lume", "vitrine"]) contextBridge.exposeInMainWorld(name, api); // vitrine: the name of before, in pages that exist
+
+// ---- data-lume: the app does it all. A group holds things with data-value, or the fields of a form; data-many lets several stand. ----
+const FIELD = "input,select,textarea", text = b => clean(b.getAttribute("aria-label") || b.innerText || b.querySelector("img")?.alt || b.dataset.value);
+const many = g => g.hasAttribute("data-many"), boxes = g => [...g.querySelectorAll("input[type=checkbox]")], labelOf = i => clean(i.labels?.[0]?.innerText || i.value);
+function mark(g) {
+  const v = answers[g.dataset.lume], on = x => (Array.isArray(v) ? v.map(String).includes(x) : v != null && String(v) === x);
+  if (!g.matches(FIELD) && !g.querySelector(`[data-value],${FIELD}`)) { g.setAttribute("aria-pressed", String(v === true)); return; }
+  for (const b of g.querySelectorAll("[data-value]")) b.setAttribute("aria-pressed", String(on(b.dataset.value)));
+  for (const i of g.matches(FIELD) ? [g] : g.querySelectorAll(FIELD)) {
+    if (i.type === "radio") i.checked = v == null ? i.defaultChecked : on(i.value); else if (i.type === "checkbox") i.checked = v == null ? i.defaultChecked : i === g ? v === true : on(i.value);
+    else { const to = v == null ? (i.matches("select") ? ([...i.options].find(o => o.defaultSelected) || i.options[0])?.value : i.defaultValue) : String(v); if (i.value !== to && i !== document.activeElement) { i.value = to; i.dispatchEvent(new Event("input", { bubbles: true })); } }
+  }
+}
+const markAll = () => { for (const g of document.querySelectorAll("[data-lume]")) mark(g); };
+addEventListener("click", e => {
+  const b = e.target.closest?.("[data-value],[data-lume]"), g = b?.closest("[data-lume]"); if (!g || e.target.closest(FIELD + ",label") || (b === g && g.querySelector(`[data-value],${FIELD}`))) return; const key = g.dataset.lume, v = answers[key];
+  if (b === g) answer(key, v !== true, { question: text(g) });
+  else if (many(g)) { const all = [...g.querySelectorAll("[data-value]")], had = Array.isArray(v) ? v : [], next = all.filter(x => had.includes(x.dataset.value) !== (x === b)); answer(key, next.map(x => x.dataset.value), { choice: next.map(text).join(", ") }); }
+  else { const off = String(v) === b.dataset.value; answer(key, off ? null : b.dataset.value, off ? null : { choice: text(b) }); }
+  mark(g);
+});
+addEventListener("change", e => {
+  const i = e.target, g = i.closest?.("[data-lume]"); if (!g || !i.matches(FIELD)) return; const key = g.dataset.lume;
+  if (i.type === "checkbox" && i !== g) { const on = boxes(g).filter(x => x.checked); answer(key, on.map(x => x.value), { choice: on.map(labelOf).join(", ") }); }
+  else answer(key, i.type === "checkbox" ? i.checked : i.type === "range" || i.type === "number" ? i.valueAsNumber : i.value, i.type === "checkbox" ? { question: labelOf(i) } : null);
+});
+// weaker than any rule of the page, so a page that forgets to show what is chosen shows it all the same
+webFrame.insertCSS("[data-lume] [aria-pressed=true], [data-lume][aria-pressed=true] { outline: 3px solid currentColor; outline-offset: 2px; }", { cssOrigin: "user" });
+addEventListener("DOMContentLoaded", () => {
+  markAll(); let soon = 0; new MutationObserver(l => { if (!soon && l.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches("[data-lume]") || n.querySelector("[data-lume]") || n.closest("[data-lume]"))))) soon = requestAnimationFrame(() => { soon = 0; markAll(); }); }).observe(document.documentElement, { childList: true, subtree: true });
+});
+const renew = () => { markAll(); for (const f of watchers) try { f(answers); } catch { /* the page's own trouble */ } };
+ipcRenderer.on("answers", (_e, a) => { answers = a; });
+ipcRenderer.on("discard", (_e, { answers: a, was, keys }) => {
+  answers = a; for (const [k, v] of Object.entries(was)) try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* full, or not allowed */ }
+  // a page that marks its choices by itself, and does not listen, shows the ones of before when it opens again
+  if (watchers.length || keys.every(k => document.querySelector(`[data-lume="${CSS.escape(k)}"]`))) renew(); else location.reload();
+});
+// The words for answers that were given before the words were kept.
+ipcRenderer.on("name", (_e, l) => ipcRenderer.send("named", l.map(({ key, value }) => ({ key, ...named(key, value) })).filter(x => x.question)));
+
+// ---- pointing at a place ----
 let glass;
 const selector = el => {
   const out = [];
@@ -12,7 +98,6 @@ const selector = el => {
   }
   return out.join(" > ") || "body";
 };
-const near = el => { for (let e = el, i = 0; e && i < 4; e = e.parentElement, i++) { const t = (e.getAttribute?.("aria-label") || e.getAttribute?.("alt") || e.innerText || "").trim().replace(/\s+/g, " "); if (t) return t.slice(0, 120); } return ""; };
 const off = () => { glass?.remove(); glass = null; removeEventListener("keydown", esc, true); };
 const esc = e => { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); off(); ipcRenderer.send("picked", null); } };
 

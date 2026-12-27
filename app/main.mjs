@@ -48,7 +48,7 @@ function delivered(request) {
   let p = pathOf(url); if (!p || p.endsWith("/")) p += "index.html";
   const f = store.file(d.project, d.id, d.n, p); return f ? send(f, type(p), request, { "cache-control": "no-cache" }) : none();
 }
-const SHELL = new Set(["index.html", "shell.js", "shell.css", "main-view.js", "main-view.css", "archivo.woff2"]);
+const SHELL = new Set(["index.html", "shell.js", "shell.css", "main-view.js", "main-view.css", "archivo.woff2", "strip.html", "strip.js", "strip.css"]);
 function own(request) {
   const url = new URL(request.url), p = pathOf(url), [kind, name, ext, n, ...rest] = p.split("/");
   if (SHELL.has(p)) return send(path.join(here, p), type(p), request, { "cache-control": "no-store" });
@@ -72,6 +72,7 @@ function use(dir) {
   leave(); watcher?.close(); watcher = null; seen = {}; store = null; lost = "";
   try { store = new Store(dir); } catch (e) { lost = `${dir}: ${e.message}`; return false; }
   try { seen = JSON.parse(fs.readFileSync(STATE(), "utf8")) || {}; } catch { /* the first time */ }
+  try { drafts = JSON.parse(fs.readFileSync(DRAFTS(), "utf8")) || {}; } catch { drafts = {}; } for (const k of Object.keys(drafts)) { const [p, i, n] = k.split("/"); if (!store.head(p, i, +n)) delete drafts[k]; }
   try {
     watcher = fs.watch(store.root, { recursive: true }, () => { clearTimeout(soon); soon = setTimeout(() => { tell("changed"); drawCovers(); check(); }, 250); });
     watcher.on("error", () => { watcher?.close(); watcher = null; if (store && !fs.existsSync(store.root)) { leave(); lost = store.root; store = null; } tell("changed"); });
@@ -86,7 +87,7 @@ const drawing = d => path.join(store.own, "capas", d.project, `${d.id}-${d.n}.jp
 
 let win, view, now, picked, ready;
 const tell = (what, data) => { if (win && !win.isDestroyed()) win.webContents.send(what, data); };
-const listed = () => store.list().map(d => (d.main ? { ...d, ...news(d), later: (seen[keyOf(d)] || 0) < d.n } : { ...d, isNew: (seen[`${d.project}/${d.id}`] || 0) < d.n, first: !seen[`${d.project}/${d.id}`], drawn: fs.existsSync(drawing(d)) }));
+const listed = () => store.list().map(d => (d.main ? { ...d, ...news(d), later: (seen[keyOf(d)] || 0) < d.n } : { ...d, waits: Object.keys(drafts[placeOf(d)]?.given || {}).length, isNew: (seen[`${d.project}/${d.id}`] || 0) < d.n, first: !seen[`${d.project}/${d.id}`], drawn: fs.existsSync(drawing(d)) }));
 // What is new in a main page, piece by piece. The first time all of it is, so nothing is marked.
 function news(d) {
   const b = store.book(d.project, d.id, d.n), was = seen.main?.[`${d.project}/${d.id}`]; if (!b) return { broken: true, marks: {}, questions: [] };
@@ -128,7 +129,42 @@ async function ring(l) {
 let wanted = null;
 function show(key = "") { if (prefs().left) setPrefs({ left: false }); if (key) wanted = key; if (!win) open(); else { if (win.isMinimized()) win.restore(); if (!QUIET) { win.show(); win.focus(); } if (key) tell("open"); } }
 
-function leave() { picked = null; if (view) { const v = view; view = null; now = null; win.contentView.removeChildView(v); v.webContents.close(); } }
+// ---- choices made in a page ----
+// They wait here, on the disk too, until the person saves them or puts them back. { "project/id/version": { given: { key: { value, question, choice, page } },
+// was: what the page itself had stored before the first of them } }
+const DRAFTS = () => path.join(store.own, "escolhas.json"), placeOf = d => `${d.project}/${d.id}/${d.n}`; let drafts = {}, keeping;
+const keep = () => { clearTimeout(keeping); const f = DRAFTS(), text = JSON.stringify(drafts); keeping = setTimeout(() => { fs.writeFileSync(`${f}.part`, text); fs.renameSync(`${f}.part`, f); }, 200); };
+const waiting = () => Object.entries((now && drafts[placeOf(now)]?.given) || {});
+const values = d => ({ ...Object.fromEntries([...store.answers(d.project, d.id, d.n)].map(([k, l]) => [k, l.value])), ...Object.fromEntries(Object.entries(drafts[placeOf(d)]?.given || {}).map(([k, x]) => [k, x.value])) });
+function chose(key, value, said, was) {
+  const k = placeOf(now), mine = (drafts[k] ||= { given: {}, was: {} }), saved = store.answers(now.project, now.id, now.n).get(key); mine.was = { ...was, ...mine.was };
+  // the same as what is saved, or nothing where nothing was: there is nothing to save
+  if (saved ? saved.version === now.n && JSON.stringify(saved.value) === JSON.stringify(value) : value === null) delete mine.given[key]; else mine.given[key] = { value, ...said };
+  if (!Object.keys(mine.given).length) delete drafts[k]; keep(); strip();
+}
+function save() {
+  const l = waiting(); if (!l.length) return; const d = now;
+  try { store.say(d.project, ...l.map(([key, x]) => ({ kind: "answer", delivery: d.id, version: d.n, key, ...x }))); } catch (e) { console.error(e); strip("failed"); return; }
+  delete drafts[placeOf(d)]; keep(); view.webContents.send("answers", values(d)); strip("saved"); tell("changed");
+}
+function discard() {
+  const l = waiting(); if (!l.length) return; const { was } = drafts[placeOf(now)]; delete drafts[placeOf(now)]; keep(); strip();
+  view.webContents.send("discard", { answers: values(now), was, keys: l.map(([k]) => k) }); tell("changed");
+}
+// The strip lies over the page, in the lower corner, as a view of its own: the page cannot touch it, and it does not push the page.
+let band = null, bandReady = false, size = { w: 420, h: 96 }, frame = null, closing;
+function strip(state = "") {
+  clearTimeout(closing); const count = waiting().length; if (!view || (!count && !state)) { if (band && win && !win.isDestroyed()) win.contentView.removeChildView(band); if (bandReady) band.webContents.send("strip", { count: 0 }); return; }
+  if (!band) { band = new WebContentsView({ webPreferences: { preload: path.join(here, "strip.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } }); band.setBackgroundColor("#00000000"); band.webContents.loadURL("lume://app/strip.html"); }
+  win.contentView.addChildView(band); laid(); if (bandReady) band.webContents.send("strip", { count, state, h: frame?.h, c: frame?.c }); if (state === "saved") closing = setTimeout(() => strip(), 1900);
+}
+const laid = () => { if (band && frame) band.setBounds(frame.width > 0 ? { x: Math.round(frame.x + frame.width - size.w), y: Math.round(frame.y + frame.height - size.h), width: size.w, height: size.h } : { x: 0, y: 0, width: 0, height: 0 }); };
+ipcMain.on("strip", (e, what, w, h) => {
+  if (!band || e.sender !== band.webContents) return;
+  if (what === "ready") { bandReady = true; if (view) strip(); } else if (what === "save") save(); else if (what === "discard") discard(); else if (what === "size" && w > 0 && h > 0) { size = { w: Math.min(900, Math.round(w)), h: Math.min(300, Math.round(h)) }; laid(); }
+});
+
+function leave() { picked = null; if (view) { const v = view; view = null; now = null; strip(); win.contentView.removeChildView(v); v.webContents.close(); } }
 
 function go(d) {
   const v = store.head(d.project, d.id, d.n), open = v?.main ? d.page : v?.open; if (!v || (v.main && !(typeof open === "string" && store.file(d.project, d.id, d.n, open.split(/[?#]/)[0])))) return false;
@@ -145,11 +181,12 @@ function go(d) {
   wc.on("did-navigate", moved); wc.on("did-navigate-in-page", moved);
   wc.on("did-fail-load", (_e, code, why, _u, main) => { if (main && code !== -3 && view === mine) tell("broke", why); });
   wc.on("render-process-gone", (_e, i) => { if (view === mine && i.reason !== "clean-exit") tell("broke", "A página parou de responder e foi encerrada."); });
-  wc.on("before-input-event", (_e, k) => { if (k.type === "keyDown" && k.key === "F12") wc.toggleDevTools(); });
+  wc.on("before-input-event", (e, k) => { if (k.type === "keyDown" && k.key === "F12") wc.toggleDevTools(); if (k.type === "keyDown" && k.control && !k.alt && !k.shift && k.key.toLowerCase() === "s" && waiting().length) { e.preventDefault(); save(); } });
   win.contentView.addChildView(mine); mine.setBounds({ x: 0, y: 0, width: 0, height: 0 });
   // its cover stands in its place until the page has something to show
   mine.setVisible(false); ready = Promise.race([new Promise(y => wc.once("dom-ready", () => setTimeout(y, 80))), new Promise(y => setTimeout(y, 1500))]);
-  wc.loadURL(`entrega://${host}/${open}`);
+  wc.on("did-finish-load", () => { if (view === mine && now) wc.send("name", [...store.answers(now.project, now.id, now.n).values()].filter(l => !l.question).slice(0, 200).map(({ key, value }) => ({ key, value }))); });
+  wc.loadURL(`entrega://${host}/${open}`); strip();
   return true;
 }
 
@@ -211,7 +248,7 @@ ask("windows-notices", () => { if (!QUIET) shell.openExternal("ms-settings:notif
 ask("reveal", async () => { const mine = view; await ready; if (mine && view === mine) mine.setVisible(true); });
 ask("back", () => { if (view?.webContents.navigationHistory.canGoBack()) view.webContents.navigationHistory.goBack(); });
 ask("again", () => view?.webContents.reload());
-ask("place", r => { if (view) view.setBorderRadius(r.round ? 6 : 0); if (view) view.setBounds({ x: Math.round(r.x), y: Math.round(r.y), width: Math.max(0, Math.round(r.width)), height: Math.max(0, Math.round(r.height)) }); });
+ask("place", r => { frame = r; laid(); if (view) view.setBorderRadius(r.round ? 6 : 0); if (view) view.setBounds({ x: Math.round(r.x), y: Math.round(r.y), width: Math.max(0, Math.round(r.width)), height: Math.max(0, Math.round(r.height)) }); });
 ask("seen-all", l => { for (const d of l) { known(d); seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); } remember(); tell("changed"); });
 ask("run", async d => { const v = store.version(known(d).project, d.id, d.n); if (!v?.run) return "Esta entrega não tem o que executar."; seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); remember(); return QUIET ? "" : shell.openPath(v.run); });
 ask("pick", on => { picked = null; view?.webContents.send("pick", !!on); if (on) view?.webContents.focus(); });
@@ -237,10 +274,14 @@ ipcMain.on("picked", (e, p) => fromPage(e, async () => {
   tell("picked", { image: small?.resize({ width: 560 }).toDataURL(), near: picked.where.near });
 }));
 let budget = 200; setInterval(() => { budget = 200; }, 60000).unref();
-ipcMain.on("answer", (e, key, value) => fromPage(e, () => {
+// the page waits for this one, so it is always answered, and once: Electron sends the first value that is set
+ipcMain.on("answers", e => { let a = {}; if (view && e.sender === view.webContents && now) try { a = values(now); } catch { /* none yet */ } e.returnValue = a; });
+ipcMain.on("named", (e, l) => fromPage(e, () => { if (Array.isArray(l)) tell("named", { place: placeOf(now), names: l.slice(0, 200).map(x => ({ key: word(x?.key, 120), question: word(x?.question, 160), choice: word(x?.choice, 160) })) }); }));
+ipcMain.on("answer", (e, key, value, said, was) => fromPage(e, () => {
   let text; try { text = JSON.stringify(value ?? null); } catch { return; }
   if (typeof key !== "string" || !key.trim() || text.length > 20000 || budget-- <= 0) return;
-  store.say(now.project, { kind: "answer", delivery: now.id, version: now.n, page: pageOf(e.senderFrame.url), key: word(key, 120), value: JSON.parse(text) });
+  const words = Object.fromEntries(["question", "choice"].map(k => [k, word(said?.[k], 160)]).filter(([, v]) => v)), old = Object.fromEntries(Object.entries(was && typeof was === "object" ? was : {}).filter(([, v]) => v === null || (typeof v === "string" && v.length < 20000)).slice(0, 200));
+  chose(word(key, 120), JSON.parse(text), { ...words, page: pageOf(e.senderFrame.url) }, old);
 }));
 
 // The window. It is made again each time it opens, so while only the icon is there the app takes little room. behind: only its button in the taskbar, with the number.
@@ -253,7 +294,7 @@ function open({ behind = false } = {}) {
   win.webContents.on("before-input-event", (_e, k) => { if (k.type === "keyDown" && k.key === "F12") win.webContents.toggleDevTools(); });
   win.once("ready-to-show", () => { if (QUIET) win.showInactive(); else if (behind) { win.setOpacity(0); win.showInactive(); win.minimize(); win.setOpacity(1); } else win.show(); count(); if (behind && !QUIET && !win.isFocused()) win.flashFrame(true); });
   win.on("close", () => { leave(); if (!leaving && !QUIET && !prefs().knows) { setPrefs({ knows: true }); ringer.ring({ title: "O Lume continua ligado", text: "Ele fica ao lado do relógio e avisa quando algo chegar. Para desligar, clique nele com o botão direito e escolha Sair.", from: "" }, "", null, true); } });
-  win.on("closed", () => { win = null; view = null; });
+  win.on("closed", () => { win = null; view = null; band?.webContents?.close(); band = null; bandReady = false; });
   win.on("focus", () => { win.flashFrame(false); tell("changed"); });
   win.loadURL("lume://app/index.html");
 }

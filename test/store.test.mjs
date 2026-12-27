@@ -70,3 +70,9 @@ test("what is new is counted until it was seen: a page, a main page, the words o
   assert.equal(wording(of("p/main"), { pieces: 2, questions: 1 }).text, "2 peças mudaram e 1 pergunta espera você."); assert.equal(wording(of("p/main"), {}).text, "Um jogo"); assert.equal(wording([...of("p#"), ...of("q#")]).title, "2 novidades em p, q");
   assert.throws(() => s.note("p", " "), /say something/); assert.throws(() => s.note("p", "x".repeat(301)), /301 characters/); assert.throws(() => s.note("p", "x", "none"), /no delivery p\/none/); assert.equal(s.list().some(x => x.project === "q"), false);
 });
+test("a choice made in a page is told in the words of the page, and a new version still knows it", t => {
+  const s = new Store(tmp(t)), d = page(tmp(t), { "index.html": "x" }); s.deliver({ project: "p", id: "a", title: "A", from: d }); const say = (version, key, value, more) => ({ kind: "answer", delivery: "a", version, key, value, ...more });
+  s.say("p", say(1, "cut", "thin", { question: "Which cut?", choice: "Thin" }), say(1, "sound", true), say(1, "old", null)); assert.equal(s.lines("p").length, 3); s.say("p", say(2, "cut", "thick", { question: "Which cut?", choice: "Thick" }));
+  const at = n => Object.fromEntries([...s.answers("p", "a", n)].map(([k, l]) => [k, l.value])); assert.deepEqual(at(1), { cut: "thin", sound: true, old: null }); assert.equal(at(2).cut, "thick"); assert.equal(at(2).sound, true);
+  assert.match(s.words("p", s.take("p")), /answer given in the page, cut: "thin" \("Which cut\?": "Thin"\)/); const text = fs.readFileSync(path.join(s.root, "p", "comentarios.md"), "utf8"); assert.match(text, /Escolha na página, “Which cut\?”: Thin/); assert.match(text, /“sound”: sim/); assert.match(text, /“old”: nenhuma/);
+});

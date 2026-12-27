@@ -2,7 +2,7 @@
 import { app, BrowserWindow, dialog } from "electron"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import assert from "node:assert/strict";
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "lume-smoke-")); process.env.LUME_DATA = path.join(root, "data"); delete process.env.LUME_HOME; process.env.LUME_QUIET = "1";
 const { Store } = await import("../src/store.mjs"), s = new Store(path.join(root, "vault")), d = path.join(root, "page"); fs.mkdirSync(path.join(d, "js"), { recursive: true });
-fs.writeFileSync(path.join(d, "index.html"), `<!doctype html><link rel="stylesheet" href="a.css"><button id="big" style="position:fixed;left:100px;top:100px;width:200px;height:80px" onclick="document.title='clicked'">Fire the gun</button><script type="module" src="js/a.js"></script>`);
+fs.writeFileSync(path.join(d, "index.html"), `<!doctype html><link rel="stylesheet" href="a.css"><button id="big" style="position:fixed;left:100px;top:100px;width:200px;height:80px" onclick="document.title='clicked'">Fire the gun</button><fieldset data-lume="cut" style="position:fixed;left:100px;top:300px;border:0;padding:0"><legend>Which cut?</legend><button data-value="thin" style="width:100px;height:40px">Thin</button><button data-value="thick" style="width:100px;height:40px">Thick</button></fieldset><script type="module" src="js/a.js"></script>`);
 fs.writeFileSync(path.join(d, "a.css"), "body{background:rgb(1,2,3)}"); fs.writeFileSync(path.join(d, "data.json"), '{"n":7}');
 fs.writeFileSync(path.join(d, "js/a.js"), `import { b } from "./b.js"; const no = async f => { try { await f(); return "open"; } catch { return "shut"; } };
 window.out = { b, n: (await (await fetch("data.json")).json()).n, part: (await (await fetch("data.json", { headers: { range: "bytes=1-3" } })).text()), was: localStorage.x || null, node: typeof require + typeof process,
@@ -10,7 +10,7 @@ window.out = { b, n: (await (await fetch("data.json")).json()).n, part: (await (
 localStorage.x = "kept"; lume.answer("cor", { pick: 2 }); vitrine.answer("antes", 1);`); fs.writeFileSync(path.join(d, "js/b.js"), "export const b = 5;");
 s.deliver({ project: "p", title: "First <img src=x onerror=alert(1)>", id: "one", from: d }); s.deliver({ project: "p", title: "Other", from: d });
 const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, what) => { for (let i = 0; i < 100; i++) { try { const x = await f(); if (x) return x; } catch { /* not yet */ } await wait(100); } throw new Error("never: " + what); };
-const stop = setTimeout(() => { console.error("smoke: took too long"); app.exit(1); }, 58000);
+const stop = setTimeout(() => { console.error("smoke: took too long"); app.exit(1); }, 59000);
 // Electron says "ready" only when this file has run to its end, so nothing below may be awaited here.
 const rings = []; let count = 0; app.on("lume:ring", r => rings.push(r)); app.on("lume:count", n => { count = n; });
 await import("../app/main.mjs");
@@ -29,7 +29,14 @@ let code = 1;
   await js("dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))"); await until(async () => await inWindow() !== before, "the next one"); assert.equal(await js("document.querySelectorAll('.piece[aria-current=true]').length"), 1); assert.ok(await js("document.documentElement.style.getPropertyValue('--h') !== ''"), "a paint");
   const open = async t => { await js(`[...document.querySelectorAll('.piece')].find(p => p.textContent.includes(${JSON.stringify(t)})).querySelector('.pic').click()`); return until(() => view()?.executeJavaScript("window.out"), "the page ran"); };
   const out = await open("First"); assert.deepEqual(out, { b: 5, n: 7, part: '"n"', was: null, node: "undefinedundefined", disk: "shut", shell: "shut", other: "shut", up: 404, gl: true });
-  await until(() => s.feedback("p").some(l => l.kind === "answer" && l.value.pick === 2 && l.delivery === "one"), "the answer"); await until(() => s.feedback("p").some(l => l.key === "antes" && l.value === 1), "the answer by the name of before");
+  // what is chosen in the page waits, marked, and the strip asks; only what is saved goes to the agent
+  const strip = () => win.contentView.children.map(v => v.webContents).find(w => w?.getURL().endsWith("strip.html")), says = t => until(() => strip()?.executeJavaScript(`document.querySelector("#strip").textContent.startsWith(${JSON.stringify(t)})`), `the strip says ${t}`), tap = t => strip().executeJavaScript(`[...document.querySelectorAll("button")].find(b => b.textContent === ${JSON.stringify(t)}).click()`);
+  const click = (x, y) => { for (const type of ["mouseDown", "mouseUp"]) view().sendInputEvent({ type, x, y, button: "left", clickCount: 1 }); }, marks = () => view().executeJavaScript("[...document.querySelectorAll('[data-value]')].map(b => b.getAttribute('aria-pressed')).join()"), cut = () => view().executeJavaScript("(r => [Math.round(r.x + 50), Math.round(r.y + 20)])(document.querySelector('[data-value=thin]').getBoundingClientRect())");
+  await says("2 escolhas por salvar"); await until(() => view().executeJavaScript("innerWidth > 400"), "it is laid"); const [cx, cy] = await cut(); click(cx, cy); await says("3 escolhas"); assert.equal(await marks(), "true,false"); assert.equal(s.feedback("p").length, 0, "nothing is said yet");
+  await tap("Salvar"); await until(() => s.feedback("p").length === 3, "the answers"); const given = Object.fromEntries(s.feedback("p").map(l => [l.key, l])); assert.equal(given.cor.value.pick, 2); assert.equal(given.antes.value, 1); assert.equal(given.cut.question, "Which cut?"); assert.equal(given.cut.choice, "Thin"); assert.equal(given.cut.delivery, "one");
+  await until(() => js("document.querySelector('.picks h3')?.textContent === '3 escolhas' && [...document.querySelectorAll('.picks dt')].some(e => e.textContent === 'Which cut?' && e.nextSibling.textContent === 'Thin')"), "the card of the choices");
+  click(cx + 100, cy); await says("1 escolha por salvar"); assert.equal(await marks(), "false,true"); await tap("Descartar"); await until(async () => await marks() === "true,false", "the saved choice is back"); await until(() => !strip(), "the strip is gone"); assert.equal(s.feedback("p").length, 3);
+  click(cx + 100, cy); await says("1 escolha por salvar"); view().sendInputEvent({ type: "keyDown", keyCode: "S", modifiers: ["control"] }); await until(() => s.feedback("p").find(l => l.key === "cut").value === "thick", "saved by the keyboard"); click(cx, cy); await says("1 escolha por salvar"); click(cx + 100, cy); await until(() => !strip(), "the same as what is saved leaves nothing to save");
   const size = await until(async () => { const w = await view().executeJavaScript("innerWidth"); return w > 400 && w; }, "a size"); assert.ok(size < 1300, "room for the comments");
   assert.ok(!(await js("document.body.textContent")).includes("null"));
   // point at the button, with the page not noticing, and say something
@@ -39,7 +46,7 @@ let code = 1;
   await js("document.querySelector('#talk textarea').value = 'isso está feio'; document.querySelector('#talk .act').click()");
   const c = await until(() => s.feedback("p").find(l => l.kind === "comment"), "the comment"); assert.equal(c.where.selector, "#big"); assert.equal(c.where.near, "Fire the gun"); assert.ok(fs.statSync(s.shot("p", c.shot)).size > 1000);
   await until(async () => !(await view().executeJavaScript("[...document.documentElement.children].some(e => e.popover)")), "the glass is gone");
-  assert.ok(win.contentView.children.at(-1).getVisible(), "the page took the place of its cover");
+  assert.ok(win.contentView.children.find(v => v.webContents === view()).getVisible(), "the page took the place of its cover");
   // the words you write stay when a delivery arrives
   await js("document.querySelector('#talk textarea').value = 'meio escrito'"); s.deliver({ project: "p", title: "Third", from: d }); await wait(900); assert.equal(await js("document.querySelector('#talk textarea').value"), "meio escrito");
   await view().executeJavaScript("location.href = 'file:///C:/Windows/win.ini'").catch(() => {}); await wait(300); assert.match(view().getURL(), /^entrega:/, "no way to the disk");

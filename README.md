@@ -12,6 +12,8 @@ abrir. A conversa continua no chat do Claude Code, e o app não precisa estar ab
   notificações do Windows estiverem desligadas, o app toca o som ele mesmo. Fechar a janela não desliga o app: ele fica ao
   lado do relógio. Para desligar, botão direito no ícone, **Sair**. O som e o resto se escolhem em **Avisos**, no alto da janela.
 - **Versões:** cada entrega é uma cópia congelada. As antigas continuam abrindo.
+- **Escolhas na página:** o que você escolhe fica marcado e uma barra no canto pergunta se salva ou descarta. Só o que você salva vai
+  para o agente, com a pergunta e a resposta escritas como estavam na página.
 - **Comentário no ponto:** clique num lugar da página e escreva. O agente recebe o texto, o lugar e a imagem. Na Principal, o
   comentário fica na peça, e a resposta a uma pergunta é um clique.
 

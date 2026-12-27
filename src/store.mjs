@@ -26,6 +26,9 @@ const json = f => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch
 const hashOf = bytes => createHash("sha256").update(bytes).digest("hex");
 const dirs = d => { try { return fs.readdirSync(d, { withFileTypes: true }).filter(e => e.isDirectory() && isName(e.name)).map(e => e.name); } catch { return []; } };
 
+// An answer in words, for a person.
+const chosen = x => x.choice || (x.value === null ? "nenhuma" : x.value === true ? "sim" : x.value === false ? "não" : typeof x.value === "string" ? x.value : JSON.stringify(x.value));
+
 export class Store {
   constructor(root = folder()) {
     if (!root) throw new Error("no folder was chosen yet: open the Lume app once and choose where the deliveries live");
@@ -185,13 +188,15 @@ export class Store {
     named(project, "project");
     try { return fs.readFileSync(path.join(this.talk(project), "tudo.jsonl"), "utf8").split("\n").filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return {}; } }); } catch { return []; }
   }
-  say(project, item) {
+  say(project, ...items) {
     named(project, "project");
-    const line = { id: randomUUID(), at: new Date().toISOString(), ...item };
+    const lines = items.map(item => ({ id: randomUUID(), at: new Date().toISOString(), ...item }));
     fs.mkdirSync(this.talk(project), { recursive: true });
-    fs.appendFileSync(path.join(this.talk(project), "tudo.jsonl"), JSON.stringify(line) + "\n"); this.write(project);
-    return line;
+    fs.appendFileSync(path.join(this.talk(project), "tudo.jsonl"), lines.map(l => JSON.stringify(l) + "\n").join("")); this.write(project);
+    return lines[0];
   }
+  // What was answered in the pages of a delivery up to version n, the last word on each key.
+  answers(project, id, n) { return new Map(this.feedback(project).filter(l => l.kind === "answer" && l.delivery === id && l.version <= n).map(l => [l.key, l])); }
   read(project) { return +(json(path.join(this.talk(project), "lidos")) || 0); }
   // Every word that stands, with `read` where the agent has seen it. A removed one is left out, and of an answer only the last counts.
   feedback(project) {
@@ -217,7 +222,7 @@ export class Store {
   // comentarios.md, for a person who opens the folder. It is written again from the lines each time.
   write(project) {
     const l = this.feedback(project).reverse(), one = t => String(t).replaceAll("\n", "\n  ");
-    const text = l.map(x => `- ${x.at.slice(0, 16).replace("T", " ")} UTC, ${this.head(project, x.delivery, x.version)?.title || x.delivery}, versão ${x.version}${x.read ? ", lido pelo agente" : ""}\n\n  ${x.kind === "answer" ? `Resposta na página, ${one(x.key)}: ${one(JSON.stringify(x.value))}` : x.kind === "choice" ? `Resposta a “${this.named(project, x)}”: ${one([x.value?.name, x.text].filter(Boolean).join(". "))}` : `${x.piece ? `Sobre “${this.named(project, x)}”: ` : ""}${one(x.text)}`}\n${x.shot ? `\n  ![o ponto comentado](.comentarios/${x.shot})\n` : ""}`).join("\n");
+    const text = l.map(x => `- ${x.at.slice(0, 16).replace("T", " ")} UTC, ${this.head(project, x.delivery, x.version)?.title || x.delivery}, versão ${x.version}${x.read ? ", lido pelo agente" : ""}\n\n  ${x.kind === "answer" ? `Escolha na página, “${one(x.question || x.key)}”: ${one(chosen(x))}` : x.kind === "choice" ? `Resposta a “${this.named(project, x)}”: ${one([x.value?.name, x.text].filter(Boolean).join(". "))}` : `${x.piece ? `Sobre “${this.named(project, x)}”: ` : ""}${one(x.text)}`}\n${x.shot ? `\n  ![o ponto comentado](.comentarios/${x.shot})\n` : ""}`).join("\n");
     fs.writeFileSync(path.join(this.root, project, "comentarios.md"), `# Comentários\n\nEste arquivo é escrito pelo app: mudar aqui não muda o comentário.\n\n${text}`);
   }
 
@@ -226,7 +231,7 @@ export class Store {
     const titles = new Map(); const title = (id, n) => { const k = id + n; if (!titles.has(k)) titles.set(k, this.head(project, id, n)?.title || id); return titles.get(k); };
     return items.map(l => {
       const head = `[${l.delivery} v${l.version}] ${title(l.delivery, l.version)}${l.page ? `, ${l.page}` : ""}`;
-      if (l.kind === "answer") return `${head}\n  answer given in the page, ${l.key}: ${JSON.stringify(l.value)}`;
+      if (l.kind === "answer") return `${head}\n  answer given in the page, ${l.key}: ${JSON.stringify(l.value)}${l.question || l.choice ? ` (${[l.question && `"${l.question}"`, l.choice && `"${l.choice}"`].filter(Boolean).join(": ")})` : ""}`;
       if (l.kind === "choice") return `${head}\n  the person answered "${this.named(project, l)}" (question ${l.key}): ${l.value ? `${l.value.name} (option ${l.value.pick})` : "none of the options"}${l.text ? `\n    ${l.text.replaceAll("\n", "\n    ")}` : ""}`;
       if (l.piece) return `${head}\n  comment on "${this.named(project, l)}" (piece ${l.piece}): ${l.text.replaceAll("\n", "\n    ")}`;
       const at = l.where ? `\n  at: ${l.where.selector}${l.where.near ? `, near "${l.where.near}"` : ""} (${Math.round(l.where.x)},${Math.round(l.where.y)} of ${l.where.width}x${l.where.height})` : "";
