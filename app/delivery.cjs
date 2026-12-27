@@ -48,7 +48,7 @@ function outline(key) {
   if (b && !b.matches("input,option") && !b.matches("[aria-pressed=true],[aria-checked=true],[aria-selected=true]") && !b.querySelector("input:checked") && rest.length && rest.every(e => like(e) === like(b))) b.setAttribute("data-lume-on", "");
 }
 // The questions that stand in the page, for the app to know which of them wait for an answer.
-let told = ""; const tellAsks = () => { const l = [...document.querySelectorAll("[data-lume],[data-key]")].filter(g => g.dataset.lume || g.querySelectorAll("button,input,[data-value],[data-v]").length > 1).map(g => g.dataset.lume || g.dataset.key), s = l.join("\n"); if (l.length && s !== told) { told = s; ipcRenderer.send("asks", [...new Set(l)]); } };
+let told = ""; const tellAsks = () => { const l = [...document.querySelectorAll("[data-lume],[data-key]")].filter(g => g.dataset.lume || g.querySelectorAll("button,input,[data-value],[data-v]").length > 1).map(g => g.dataset.lume || g.dataset.key), s = l.join("\n"); if (l.length && s !== told) { told = s; ipcRenderer.send("asks", [...new Set(l)].slice(0, 200).map(x => x.slice(0, 120))); } };
 const dress = () => { for (const key of Object.keys(answers)) outline(key); };
 
 // A page may keep its choices in localStorage by itself. What stood there before the click is kept with the answer, so it can be put back.
@@ -59,13 +59,19 @@ for (const type of ["pointerdown", "keydown", "focusin"]) addEventListener(type,
 addEventListener("click", e => { if (!last || performance.now() - last.at > 1000) touch(e); else last = { ...last, el: e.target, at: performance.now(), given: 0 }; }, true);
 addEventListener("change", e => { last = { before: null, ...last, el: e.target, at: performance.now(), given: 0 }; }, true);
 
+// The app hears of a key four times in a second at most, and the last of it always: a slider says many. What is too large to be an answer never leaves the page.
+const out = new Map(); let sent = -1000, going = 0, load = 0;
+const send = () => { clearTimeout(going); going = load = 0; sent = performance.now(); const l = [...out]; out.clear(); for (const [k, a] of l) ipcRenderer.send("answer", k, ...a); };
+const say = (key, value, words, was) => { const text = JSON.stringify(value ?? null) ?? "null", had = out.get(key); if (!had && (out.size >= 300 || (load += text.length) > 2e5)) return; out.set(key, [JSON.parse(text), words, { ...was, ...had?.[2] }]); going ||= setTimeout(send, Math.max(0, 250 - (performance.now() - sent))); };
+addEventListener("pagehide", () => { if (going) send(); });
+
 function answer(key, value, words) {
-  key = String(key); const by = last && performance.now() - last.at < 1000 && last.el?.nodeType === 1 ? last : null; answers = { ...answers, [key]: value };
+  key = String(key).slice(0, 200); try { if (JSON.stringify(value ?? null)?.length > 20000) return; } catch { return; } const by = last && performance.now() - last.at < 1000 && last.el?.nodeType === 1 ? last : null; answers = { ...answers, [key]: value };
   if (by) by.given = (by.given || 0) + 1;
   setTimeout(() => { // when the page has done its own part too
     // one click that gives many answers ("take all") says nothing about each of them, but the page may have a name for the key
     const known = named(key, value), el = by?.given === 1 ? by.el : null; outline(key);
-    ipcRenderer.send("answer", key, value, { question: clean(words?.question) || known?.question || (el ? questionOf(el) : ""), choice: clean(words?.choice) || (plain(value) && (known?.choice || (el ? choiceOf(el) : ""))) || "", asks: value == null ? null : asks(key, value) }, changed(by?.before));
+    say(key, value, { question: clean(words?.question) || known?.question || (el ? questionOf(el) : ""), choice: clean(words?.choice) || (plain(value) && (known?.choice || (el ? choiceOf(el) : ""))) || "", asks: value == null ? null : asks(key, value) }, changed(by?.before));
   });
 }
 const api = { answer, answers: () => answers, watch: f => { watchers.push(f); f(answers); } };

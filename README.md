@@ -92,10 +92,10 @@ Agents copy things from all over, so Lume treats every page as a stranger. It ru
 - **It reads its own files only.** Not your disk, not another delivery, not the app.
 - **It can use the internet while it is open**, but not this computer or the network around it: `localhost`, private addresses and
   local names are blocked, for calls between browsers (WebRTC) too. What is not caught is a public name that points to a private
-  address.
+  address and, for such calls only, the bare name of another computer of your network.
 - **It runs once before you open it**, unseen, to take its picture for the list, unless it was delivered with one: with no
   connection, no sound and no dialogs. Only the lookup of a name can still leave your computer.
-- **It has no camera, microphone, location, notifications or clipboard to read.**
+- **It has no camera, microphone, location, notifications or clipboard to read.** A button in it may copy text when you press it.
 - **It opens your browser or saves a file only when you click** or press a key in it, one for each press.
 - **It cannot speak for you.** A choice goes to the agent only after you save it, and you see what will be saved. What you
   write is typed outside the page, where it cannot reach. In what the agent reads, everything that came from a page is in quotes and

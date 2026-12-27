@@ -76,7 +76,7 @@ test("a mistake in main.json is answered with its place, and nothing is delivere
 test("an answer to a question counts once, also when it changes, and says its names", t => {
   const s = new Store(tmp(t)); s.deliver({ project: "p", from: mainOf(tmp(t), bookOf({ questions: [{ id: "cor", title: "Qual cor?", options: [{ id: "a", name: "Azul" }, { id: "b", name: "Verde" }] }] })), main: true });
   const say = (kind, o) => s.say("p", { kind, delivery: "main", version: 1, ...o }); say("choice", { key: "cor", value: { pick: "a", name: "Azul" }, text: "" }); say("choice", { key: "cor", value: { pick: "b", name: "Verde" }, text: "mais vivo" }); say("comment", { piece: "hud", text: "bom" });
-  const l = s.take("p"), w = s.words("p", l); assert.equal(l.length, 2); assert.match(w, /answered "Qual cor\?" \(question cor\): "Verde" \(option b\)\n    mais vivo/); assert.match(w, /comment on "O HUD" \(piece hud\): bom/); assert.match(fs.readFileSync(path.join(s.root, "p", "comentarios.md"), "utf8"), /Resposta a “Qual cor\?”: Verde\. mais vivo/);
+  const l = s.take("p"), w = s.words("p", l); assert.equal(l.length, 2); assert.match(w, /answered "Qual cor\?" \(question cor\): "Verde" \(option b\)\n    mais vivo/); assert.match(w, /comment on "O HUD" \(piece hud\): bom/); assert.match(fs.readFileSync(path.join(s.root, "p", "comentarios.md"), "utf8"), /Resposta a “Qual cor\?”: Verde\n\n  Escreveu: mais vivo/);
 });
 test("what is new is counted until it was seen: a page, a main page, the words of the agent", async t => {
   const { notices } = await import("../src/notices.mjs"), s = new Store(tmp(t)), seen = {}, d = page(tmp(t), { "index.html": "x" }), unread = () => notices(s, seen).filter(x => x.unread).map(x => `${x.key} ${x.n}`).sort();
@@ -95,7 +95,7 @@ test("a choice made in a page is told in the words of the page, and a new versio
 });
 test("what is written under a choice goes with it", t => {
   const s = new Store(tmp(t)); s.deliver({ project: "p", id: "a", title: "A", from: page(tmp(t), { "index.html": "x" }) }); s.say("p", { kind: "answer", delivery: "a", version: 1, key: "gun", value: "change", question: "Rifle", choice: "Good, but change something", text: "thinner\nand darker" });
-  assert.match(s.words("p", s.take("p")), /"Rifle": "Good, but change something" \["gun" = "change"\]\n  and the person wrote about it:\n    thinner\n    and darker/); assert.match(fs.readFileSync(path.join(s.root, "p", "comentarios.md"), "utf8"), /“Rifle”: Good, but change something\. Escreveu: thinner/);
+  assert.match(s.words("p", s.take("p")), /"Rifle": "Good, but change something" \["gun" = "change"\]\n  and the person wrote about it:\n    thinner\n    and darker/); assert.match(fs.readFileSync(path.join(s.root, "p", "comentarios.md"), "utf8"), /“Rifle”: Good, but change something\n\n  Escreveu: thinner/);
 });
 test("the questions of a page are known, and which of them have no answer", t => {
   const s = new Store(tmp(t)), give = (id, files) => { s.deliver({ project: "p", id, title: id, from: page(tmp(t), files) }); return s.asked("p", id, 1); };

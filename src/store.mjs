@@ -257,8 +257,8 @@ export class Store {
 
   // comentarios.md, for a person who opens the folder. It is written again from the lines each time.
   write(project) {
-    const l = this.feedback(project).reverse(), one = t => theirs(t, "  ");
-    const text = l.map(x => `- ${x.at.slice(0, 16).replace("T", " ")} UTC, ${flat(this.head(project, x.delivery, x.version)?.title || x.delivery)}, versão ${x.version}${x.read ? ", lido pelo agente" : ""}\n\n  ${x.kind === "answer" ? `Escolha na página, “${flat(x.question || x.key)}”: ${flat(chosen(x))}${x.text ? `. Escreveu: ${one(x.text)}` : ""}` : x.kind === "choice" ? `Resposta a “${flat(this.named(project, x))}”: ${one([flat(x.value?.name), x.text].filter(Boolean).join(". "))}` : `${x.piece ? `Sobre “${flat(this.named(project, x))}”: ` : ""}${one(x.text)}`}\n${this.shot(project, x.shot) ? `\n  ![o ponto comentado](.comentarios/${x.shot})\n` : ""}`).join("\n");
+    const l = this.feedback(project).reverse(), one = t => theirs(t, "  "), wrote = x => (x.text ? `\n\n  Escreveu: ${one(x.text)}` : ""); // on a line of its own, which a page cannot make
+    const text = l.map(x => `- ${x.at.slice(0, 16).replace("T", " ")} UTC, ${flat(this.head(project, x.delivery, x.version)?.title || x.delivery)}, versão ${x.version}${x.read ? ", lido pelo agente" : ""}\n\n  ${x.kind === "answer" ? `Escolha na página, “${flat(x.question || x.key)}”: ${flat(chosen(x))}${wrote(x)}` : x.kind === "choice" ? `Resposta a “${flat(this.named(project, x))}”: ${x.value ? flat(x.value.name) + wrote(x) : one(x.text)}` : `${x.piece ? `Sobre “${flat(this.named(project, x))}”: ` : ""}${one(x.text)}`}\n${this.shot(project, x.shot) ? `\n  ![o ponto comentado](.comentarios/${x.shot})\n` : ""}`).join("\n");
     fs.writeFileSync(path.join(this.root, project, "comentarios.md"), `# Comentários\n\nEste arquivo é escrito pelo app: mudar aqui não muda o comentário.\n\n${text}`);
   }
 
