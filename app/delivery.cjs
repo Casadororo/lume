@@ -61,8 +61,8 @@ addEventListener("change", e => { last = { before: null, ...last, el: e.target, 
 
 // The app hears of a key four times in a second at most, and the last of it always: a slider says many. What is too large to be an answer never leaves the page.
 const out = new Map(); let sent = -1000, going = 0, load = 0;
-const send = () => { clearTimeout(going); going = load = 0; sent = performance.now(); const l = [...out]; out.clear(); for (const [k, a] of l) ipcRenderer.send("answer", k, ...a); };
-const say = (key, value, words, was) => { const text = JSON.stringify(value ?? null) ?? "null", had = out.get(key); if (!had && (out.size >= 300 || (load += text.length) > 2e5)) return; out.set(key, [JSON.parse(text), words, { ...was, ...had?.[2] }]); going ||= setTimeout(send, Math.max(0, 250 - (performance.now() - sent))); };
+const send = () => { clearTimeout(going); going = load = 0; sent = performance.now(); const l = [...out]; out.clear(); for (const [k, [value, words, was]] of l) ipcRenderer.send("answer", k, value, words, was); };
+const say = (key, value, words, was) => { const text = JSON.stringify(value ?? null) ?? "null", had = out.get(key); more = text.length - (had?.[3] || 0); if ((!had && out.size >= 300) || load + more > 2e5) return; load += more; out.set(key, [JSON.parse(text), words, { ...was, ...had?.[2] }, text.length]); going ||= setTimeout(send, Math.max(0, 250 - (performance.now() - sent))); };
 addEventListener("pagehide", () => { if (going) send(); });
 
 function answer(key, value, words) {
@@ -114,6 +114,7 @@ addEventListener("load", () => setTimeout(dress));
 const renew = () => { markAll(); dress(); for (const f of watchers) try { f(answers); } catch { /* the page's own trouble */ } };
 ipcRenderer.on("answers", (_e, a) => { ({ answers } = a); });
 ipcRenderer.on("discard", (_e, { answers: a, was, keys }) => {
+  clearTimeout(going); going = load = 0; out.clear(); // what was on its way is put back too
   answers = a; for (const [k, v] of Object.entries(was)) try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* full, or not allowed */ }
   // a page that marks its choices by itself, and does not listen, shows the ones of before when it opens again
   if (watchers.length || keys.every(k => document.querySelector(`[data-lume="${CSS.escape(k)}"]`))) renew(); else location.reload();

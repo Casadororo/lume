@@ -5,7 +5,7 @@
 import { app, BrowserWindow, WebContentsView, clipboard, dialog, ipcMain, nativeTheme, net, protocol, session, shell } from "electron";
 import fs from "node:fs";
 import os from "node:os"; import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { RULES } from "../src/agent.mjs";
@@ -139,26 +139,32 @@ app.commandLine.appendSwitch("host-resolver-rules", NOWHERE.map(n => `MAP ${n} ~
 // They wait here, on the disk too, until the person saves them or puts them back. { "project/id/version": { given: { key: { value, question, choice, text, page } },
 // was: what the page itself had stored before the first of them } }
 const DRAFTS = () => path.join(store.own, "escolhas.json"), placeOf = d => `${d.project}/${d.id}/${d.n}`; let drafts = {}, keeping;
-const keep = () => { clearTimeout(keeping); const f = DRAFTS(), text = JSON.stringify(drafts); keeping = setTimeout(() => { fs.writeFileSync(`${f}.part`, text); fs.renameSync(`${f}.part`, f); }, 200); };
+const keep = () => { clearTimeout(keeping); const f = DRAFTS(), mine = drafts; keeping = setTimeout(() => { fs.writeFileSync(`${f}.part`, JSON.stringify(mine)); fs.renameSync(`${f}.part`, f); }, 200); };
 const waiting = () => Object.entries((now && drafts[placeOf(now)]?.given) || {});
 const values = d => ({ ...Object.fromEntries([...store.answers(d.project, d.id, d.n)].map(([k, l]) => [k, l.value])), ...Object.fromEntries(Object.entries(drafts[placeOf(d)]?.given || {}).map(([k, x]) => [k, x.value])) });
 const standing = d => ({ answers: values(d) });
 // A choice that asks for words has a field for them in the strip: asks is what the page said about it, its option (v) and the hint. What was typed for an option is remembered.
-let settled = 0, newest = "", writing = null, talking; const typed = new Map(), slotOf = (key, x) => JSON.stringify([placeOf(now), key, x.question, x.choice, x.asks?.v]), told = () => { clearTimeout(talking); talking = setTimeout(() => tell("changed"), 120); };
-const label = (key, x) => { const q = flat(x.question || key); return `${q}${/[?!:.]$/.test(q) ? "" : ":"} ${flat(chosen(x))}`; }, same = (l, x) => l?.version === now.n && JSON.stringify(l.value) === JSON.stringify(x.value) && (l.text || "") === (x.text || "");
+let settled = 0, newest = "", writing = null, talking; const typed = new Map(), slotOf = (key, x) => createHash("sha1").update(JSON.stringify([placeOf(now), key, x.question, x.choice, x.value, x.asks?.v])).digest("hex"), told = () => { clearTimeout(talking); talking = setTimeout(() => tell("changed"), 120); };
+const cut = (s, n) => flat(s.slice(0, n)) + (s.length > n ? `… (mais ${s.length - n} letras)` : ""), label = (key, x) => { const q = flat(x.question || key); return `${q}${/[?!:.]$/.test(q) ? "" : ":"} ${cut(String(chosen(x)), 400)}`; }, same = (l, x) => l?.version === now.n && JSON.stringify(l.value) === JSON.stringify(x.value) && (l.text || "") === (x.text || "");
+const weights = new WeakMap(), weight = x => { if (!weights.has(x)) weights.set(x, JSON.stringify(x.value).length); return weights.get(x); };
 function chose(key, x, was) {
-  const k = placeOf(now), given = drafts[k]?.given || {}, before = JSON.stringify(given[key]); if (!before && Object.keys(given).length >= 300) return;
+  const k = placeOf(now), given = drafts[k]?.given || {}, before = JSON.stringify(given[key]); if (!before && Object.keys(given).length >= 300) return; if (Object.entries(given).reduce((n, [k, g]) => n + (k === key ? 0 : weight(g)), weight(x)) > 5e5) return;
   const mine = (drafts[k] ||= { given: {}, was: {} }), saved = store.answers(now.project, now.id, now.n).get(key), all = { ...was, ...mine.was }; if (JSON.stringify(all).length < 1e6) mine.was = all;
-  // what the person wrote stays with the words it was written under: a page that changes them by itself, without a hand in it, does not take it along
-  const byHand = Date.now() - hand.at < 1500; if (x.asks) { const text = typed.get(slotOf(key, x)) ?? (byHand && given[key]?.asks?.v === x.asks.v ? given[key].text : undefined) ?? (saved && JSON.stringify(saved.value) === JSON.stringify(x.value) && saved.choice === x.choice ? saved.text : ""); if (text) x.text = text; }
+  // What the person wrote goes along only when the hand of the person changed the answer, the question is the same and the option it was written for is still chosen.
+  // Else it waits for the same words to come back.
+  const byHand = Date.now() - hand.at < 1500; if (x.asks) {
+    const from = given[key] ?? saved, alike = l => l && l.question === x.question && l.choice === x.choice && JSON.stringify(l.value) === JSON.stringify(x.value), goes = from && from.question === x.question && (alike(from) || (byHand && (from.asks ? from.asks.v === x.asks.v : [from.value].flat().map(String).includes(x.asks.v))));
+    const slot = slotOf(key, x), text = goes ? from.text : typed.get(slot) ?? (alike(saved) ? saved.text : ""); if (text) { x.text = text; typed.set(slot, text); }
+  }
   // the same as what is saved, or nothing where nothing was: there is nothing to save, unless the person comes back to write
   if (saved ? same(saved, x) && !(x.asks && byHand) : x.value === null) delete mine.given[key]; else mine.given[key] = x;
   if (!Object.keys(mine.given).length) delete drafts[k]; keep(); const is = JSON.stringify(drafts[k]?.given[key]); if (is === before) return;
   // the strip says what was chosen last, and the comments all of it, so what is saved was seen. A button that has just come, or stands over other words now, takes no click yet
-  settled = Date.now(); newest = is ? label(key, x) : ""; if (is && x.asks && (byHand || !given[writing]?.asks)) writing = key; strip("", !!is && !!x.asks && byHand); told();
+  settled = Date.now(); newest = is ? key : ""; if (is && x.asks && (byHand || !given[writing]?.asks)) writing = key; aim ||= !!is && !!x.asks && byHand; redraw ||= setTimeout(() => { const f = aim; redraw = 0; aim = false; strip("", f); }, 16); told();
 }
-// What the person types in the strip.
-function write(slot, t) { const x = waiting().find(([k, x]) => x.asks && slotOf(k, x) === slot)?.[1]; if (!x) return; const text = prose(t); typed.set(slot, text); if (text) x.text = text; else delete x.text; keep(); told(); }
+let redraw = 0, aim = false; // one drawing for many answers
+// What the person types in the strip. From then on what the page changes is no longer by the hand that was in it.
+function write(slot, t) { const x = waiting().find(([k, x]) => x.asks && slotOf(k, x) === slot)?.[1]; if (!x) return; const text = prose(t); typed.set(slot, text); hand.at = 0; if (text) x.text = text; else delete x.text; keep(); told(); }
 function save() {
   if (Date.now() - settled < 450 || !waiting().length) return; const d = now, had = store.answers(d.project, d.id, d.n), l = waiting().filter(([key, x]) => !same(had.get(key), x));
   try { if (l.length) store.say(d.project, ...l.map(([key, { asks, ...x }]) => ({ kind: "answer", delivery: d.id, version: d.n, key, ...x }))); } catch (e) { console.error(e); strip("failed"); return; }
@@ -173,7 +179,7 @@ let band = null, bandReady = false, size = { w: 420, h: 96 }, frame = null, clos
 function strip(state = "", focus = false) {
   clearTimeout(closing); const l = waiting(), count = l.length, ask = l.find(([k, x]) => k === writing && x.asks) || l.findLast(([, x]) => x.asks); if (!view || (!count && !state)) { if (band && win && !win.isDestroyed()) win.contentView.removeChildView(band); if (bandReady) band.webContents.send("strip", { count: 0 }); return; }
   if (!band) { band = new WebContentsView({ webPreferences: { preload: path.join(here, "strip.cjs"), focusOnNavigation: false, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } }); band.setBackgroundColor("#00000000"); band.webContents.loadURL("lume://app/strip.html"); saves(band.webContents); }
-  win.contentView.addChildView(band); laid(); if (focus && !QUIET) band.webContents.focus(); if (bandReady) band.webContents.send("strip", { count, state, last: newest, all: count > 1 && frame && !frame.round ? l.filter(x => state || x !== ask).map(x => label(...x)) : [], focus, write: ask && !state ? { slot: slotOf(...ask), label: label(...ask), hint: flat(ask[1].asks.hint), text: ask[1].text || "" } : null, fresh: Date.now() - settled < 500, h: frame?.h, c: frame?.c }); if (state === "saved") closing = setTimeout(() => strip(), 1900);
+  win.contentView.addChildView(band); laid(); if (focus && !QUIET) band.webContents.focus(); if (bandReady) band.webContents.send("strip", { count, state, last: state ? "" : label(...(l.find(([k]) => k === newest) || l.at(-1))), all: count > 1 && frame && !frame.round ? l.filter(x => state || x !== ask).map(([k, x]) => ({ says: label(k, x), wrote: cut(x.text || "", 200), on: k === newest })) : [], focus, write: ask && !state ? { slot: slotOf(...ask), label: label(...ask), hint: flat(ask[1].asks.hint), text: ask[1].text || "" } : null, fresh: Date.now() - settled < 500, h: frame?.h, c: frame?.c }); if (state === "saved") closing = setTimeout(() => strip(), 1900);
 }
 const saves = wc => wc.on("before-input-event", (e, k) => { if (k.type === "keyDown" && k.control && !k.alt && !k.shift && k.key.toLowerCase() === "s" && waiting().length) { e.preventDefault(); save(); } });
 const laid = () => { if (band && frame) band.setBounds(frame.width > 0 ? { x: Math.round(frame.x + frame.width - size.w), y: Math.round(frame.y + frame.height - size.h), width: size.w, height: size.h } : { x: 0, y: 0, width: 0, height: 0 }); };
@@ -184,7 +190,7 @@ ipcMain.on("strip", (e, what, w, h) => {
 
 // A page of the network that stood in a frame may have left a worker behind, which would go on without it.
 const quiet = () => session.fromPartition("persist:entregas").clearStorageData({ storages: ["serviceworkers"] }).catch(() => {});
-function leave() { picked = null; if (view) { const v = view; view = null; now = null; newest = ""; writing = null; strip(); win.contentView.removeChildView(v); v.webContents?.close(); quiet(); } }
+function leave() { picked = null; if (view) { const v = view; view = null; now = null; newest = ""; writing = null; clearTimeout(redraw); redraw = 0; aim = false; strip(); win.contentView.removeChildView(v); v.webContents?.close(); quiet(); } }
 
 // What the hand of the person did last in the page: one press opens one link, or saves one file, and a key that is held is one press.
 let hand = { at: 0 }; const pressed = i => { if (/^(mouseDown|rawKeyDown|touchStart)$/i.test(i.type) && !i.modifiers?.some(m => /^isautorepeat$/i.test(m))) hand = { at: Date.now(), used: false }; else if (/^(mouseUp|touchEnd|gestureTap)$/i.test(i.type)) hand.at = Date.now(); };
