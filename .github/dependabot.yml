@@ -1,0 +1,12 @@
+# The workflows pin every action by commit, and package-lock.json pins every package: neither gets a
+# fix by itself. Electron carries the browser that shows the pages, so its fixes are looked for each week.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
