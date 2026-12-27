@@ -1,0 +1,6 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>The programme of March</title><link rel="stylesheet" href="base.css">
+<style>
+body { background: #f3e3b3; color: #3a2a08; padding: 48px 64px 90px; } .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin-top: 30px; } .days div { min-height: 104px; border-radius: 8px; background: #fbf3d9; padding: 9px 11px; font-size: 14px; line-height: 1.25; } .days b { display: block; font-size: 22px; } .days .hi { background: #e39a1f; } .days .top { background: #3a2a08; color: #f3e3b3; }
+</style>
+<h1>The programme of March</h1><p>Five nights open, one of them for the comet. It is what is in print, so this page is only to look at.</p><div class="days"></div>
+<script>const on = { 1: "Moon, first quarter", 7: "Saturn", 8: "School of the river", 14: "Night of the comet", 21: "Double stars", 28: "Jupiter and its moons" }; document.querySelector(".days").innerHTML = Array.from({ length: 31 }, (_, i) => `<div class="${i + 1 === 14 ? "top" : on[i + 1] ? "hi" : ""}"><b>${i + 1}</b>${on[i + 1] || ""}</div>`).join("");</script></html>

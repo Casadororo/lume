@@ -1,0 +1,106 @@
+{
+ "title": "The observatory",
+ "line": "A small dome on the hill, open again after eleven years.",
+ "cover": "img/front.svg",
+ "chapters": [
+  {
+   "id": "night",
+   "name": "Night of the comet",
+   "line": "14 March, the first night with the doors open.",
+   "group": "The opening",
+   "cover": "img/tail.svg",
+   "pieces": [
+    {
+     "id": "poster",
+     "title": "The poster",
+     "text": "The tail won: it is the one people saw from across the square.",
+     "picture": "img/tail.svg",
+     "delivery": "posters",
+     "before": [
+      {
+       "name": "Round 2",
+       "picture": "img/dome.svg",
+       "text": "It says where to go, but nobody looked up."
+      },
+      {
+       "name": "Round 1",
+       "picture": "img/orbit.svg",
+       "text": "Lovely up close and gone from ten steps away."
+      }
+     ]
+    },
+    {
+     "id": "tickets",
+     "title": "The ticket",
+     "text": "Three taps, no account. The ticket itself fills up as you touch it.",
+     "delivery": "ticket"
+    }
+   ]
+  },
+  {
+   "id": "house",
+   "name": "The house",
+   "line": "What a person meets before the sky.",
+   "group": "The opening",
+   "cover": "img/door.svg",
+   "pieces": [
+    {
+     "id": "door",
+     "title": "The front door",
+     "text": "Warm light inside, so that a dark hill has one place to walk to.",
+     "picture": "img/door.svg",
+     "before": [
+      {
+       "name": "As we found it",
+       "picture": "img/door-old.svg",
+       "text": "Grey, and locked on the inside."
+      }
+     ]
+    },
+    {
+     "id": "seats",
+     "title": "The seats",
+     "text": "96 seats around the telescope, families in front.",
+     "picture": "img/seats.svg",
+     "delivery": "dome"
+    }
+   ]
+  }
+ ],
+ "questions": [
+  {
+   "id": "price",
+   "title": "What does a child pay?",
+   "text": "The dome fills up either way. This only decides who fills it.",
+   "meanwhile": "The tickets are printed with 6.",
+   "in": "night",
+   "options": [
+    {
+     "id": "six",
+     "name": "Six",
+     "text": "Half of an adult."
+    },
+    {
+     "id": "free",
+     "name": "Nothing until twelve",
+     "text": "We lose about 90 a night.",
+     "ours": true
+    }
+   ]
+  }
+ ],
+ "decisions": [
+  {
+   "on": "2026-12-19",
+   "what": "No account to buy a ticket.",
+   "said": "nobody makes an account to look at the sky",
+   "in": "night"
+  },
+  {
+   "on": "2026-12-12",
+   "what": "The neon goes dark when the telescope opens.",
+   "said": "yes, obviously",
+   "in": "house"
+  }
+ ]
+}
