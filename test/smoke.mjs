@@ -24,7 +24,7 @@ let code = 1;
   await until(() => js("document.querySelectorAll('.piece').length === 2"), "two pieces"); assert.equal(await js("document.querySelectorAll('.piece img[src=x]').length"), 0, "a title is text");
   await until(() => js("document.querySelectorAll('.piece img[src^=drawn]').length === 2"), "both got a cover"); assert.equal(s.feedback("p").length, 0, "drawing a cover answers nothing");
   // one stands large in the window, the arrows put the next one there, and its paint is on the wall
-  const inWindow = () => js("document.querySelector('.show .sign').textContent"), before = await inWindow(); assert.ok(await js("document.querySelector('.glass img').naturalWidth > 1800"), "the picture is sharp");
+  const inWindow = () => js("document.querySelector('.show .sign').textContent"), before = await inWindow(); const wide = await until(() => js("document.querySelector('.glass img').naturalWidth"), "the picture"); assert.ok(wide > 1800, `the picture is sharp, not ${wide} wide`);
   assert.equal(await js("[...document.querySelectorAll('.sign span')].some(s => s.offsetWidth > s.parentElement.clientWidth)"), false, "the title stays on its board");
   await js("dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))"); await until(async () => await inWindow() !== before, "the next one"); assert.equal(await js("document.querySelectorAll('.piece[aria-current=true]').length"), 1); assert.ok(await js("document.documentElement.style.getPropertyValue('--h') !== ''"), "a paint");
   const open = async t => { await js(`[...document.querySelectorAll('.piece')].find(p => p.textContent.includes(${JSON.stringify(t)})).querySelector('.pic').click()`); return until(() => view()?.executeJavaScript("window.out"), "the page ran"); };
