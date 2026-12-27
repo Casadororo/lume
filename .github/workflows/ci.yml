@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Checks need no write access, whatever the repository gives its token by default.
+# Every action is GitHub's own and pinned by commit, here and in the other workflows, with the tag it
+# was in a comment: a tag moved by someone else changes nothing. Dependabot proposes the newer ones.
+permissions:
+  contents: read
+
+# A new push to a PR cancels the old run. On main each run is its own group: none is cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The store and the command. Lume is a Windows app, and they lean on how its disk behaves.
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm test
+
+  # The real app, in a window outside the screen. npm runs no install script of a package; Electron is
+  # fetched by its own installer, which checks it against the hashes that came in the locked package.
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/electron/install.js
+      - run: npm run smoke
+      - run: npm run guard
+      # The installed command runs in the Node inside Electron, which is not the one of the machine.
+      - name: npm test, in the Node of the app
+        shell: bash
+        run: ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/electron.exe --test test/store.test.mjs test/cli.test.mjs

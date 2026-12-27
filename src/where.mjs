@@ -3,7 +3,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-export const data = () => process.env.VITRINE_DATA || path.join(process.env.APPDATA || path.join(os.homedir(), ".config"), "vitrine");
+// "vitrine" was the name of the app: who has that folder keeps it.
+export const data = () => { if (process.env.LUME_DATA) return process.env.LUME_DATA; const [now, before] = ["lume", "vitrine"].map(n => path.join(process.env.APPDATA || path.join(os.homedir(), ".config"), n)); return fs.existsSync(before) ? before : now; };
 const file = () => path.join(data(), "pasta.json");
-export const folder = () => { if (process.env.VITRINE_HOME) return process.env.VITRINE_HOME; try { return JSON.parse(fs.readFileSync(file(), "utf8")).folder || null; } catch { return null; } };
-export const choose = dir => { fs.mkdirSync(data(), { recursive: true }); fs.writeFileSync(`${file()}.part`, JSON.stringify({ folder: dir }) + "\n"); fs.renameSync(`${file()}.part`, file()); };
+export const folder = () => { if (process.env.LUME_HOME) return process.env.LUME_HOME; try { return JSON.parse(fs.readFileSync(file(), "utf8")).folder || null; } catch { return null; } };
+const keep = (f, what) => { fs.mkdirSync(data(), { recursive: true }); fs.writeFileSync(`${f}.part`, JSON.stringify(what) + "\n"); fs.renameSync(`${f}.part`, f); };
+export const choose = dir => keep(file(), { folder: dir });
+
+// Whether the app makes a sound. A file of before may say on: false, which was no notice at all. left: the person chose "Sair", so a delivery does not start the app again.
+// ran: the programs the person already said yes to. They stand here and not in the folder of the deliveries, which may come from elsewhere.
+const bells = () => path.join(data(), "avisar.json");
+export const prefs = () => { let p; try { p = JSON.parse(fs.readFileSync(bells(), "utf8")); } catch { /* as it comes */ } return { sound: p?.on !== false && p?.sound !== false, left: !!p?.left, ran: Array.isArray(p?.ran) ? p.ran : [] }; };
+export const setPrefs = some => { const p = { ...prefs(), ...some }; keep(bells(), p); };

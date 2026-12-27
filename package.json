@@ -1,27 +1,40 @@
 {
-  "name": "vitrine",
-  "version": "1.0.0",
+  "name": "lume",
+  "version": "1.10.0",
   "description": "Where an agent delivers and a person looks: whole web pages, versions and comments",
+  "license": "FSL-1.1-MIT",
+  "author": "Casadororo",
+  "homepage": "https://casadororo.github.io/lume/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Casadororo/lume.git"
+  },
   "private": true,
   "type": "module",
   "main": "app/main.mjs",
   "bin": {
-    "vitrine": "src/cli.mjs"
+    "lume": "src/cli.mjs"
   },
   "scripts": {
     "start": "electron .",
     "test": "node --test test/store.test.mjs test/cli.test.mjs",
     "smoke": "electron test/smoke.mjs",
-    "dist": "electron-builder --win nsis --publish never"
+    "guard": "electron test/guard.mjs",
+    "icon": "electron assets/icon.mjs",
+    "sound": "node assets/sound.mjs",
+    "dist": "node assets/command.mjs && electron-builder --win nsis --publish never",
+    "pictures": "electron demo/pictures.mjs"
   },
   "devDependencies": {
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
   },
-  "author": "vitrine",
+  "overrides": {
+    "tar": "^8.2.2"
+  },
   "build": {
     "appId": "vitrine",
-    "productName": "Vitrine",
+    "productName": "Lume",
     "asar": false,
     "directories": {
       "output": "dist",
@@ -30,7 +43,15 @@
     "files": [
       "app/**",
       "src/**",
-      "package.json"
+      "package.json",
+      "LICENSE",
+      {
+        "from": "build",
+        "to": "app",
+        "filter": [
+          "lume.exe"
+        ]
+      }
     ],
     "electronLanguages": [
       "pt-BR",
@@ -38,15 +59,23 @@
     ],
     "win": {
       "target": "nsis",
-      "icon": "assets/icon.png"
+      "icon": "assets/icon.ico"
     },
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "artifactName": "Vitrine-Setup-${version}.exe",
+      "artifactName": "Lume-Setup.${ext}",
       "createDesktopShortcut": true,
       "include": "assets/installer.nsh",
-      "deleteAppDataOnUninstall": false
-    }
+      "deleteAppDataOnUninstall": false,
+      "packElevateHelper": false
+    },
+    "electronFuses": {
+      "runAsNode": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "publish": null
   }
 }

@@ -1,0 +1,5 @@
+/* What the pages of the demo share. deliver.mjs copies it, and the font, into each of them. */
+@font-face { font-family: Archivo; src: url(archivo.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
+* { box-sizing: border-box; } body { margin: 0; font: 400 18px/1.5 Archivo, sans-serif; -webkit-font-smoothing: antialiased; }
+h1, h2, legend { font-weight: 800; font-stretch: 112%; line-height: 1.04; letter-spacing: -.015em; margin: 0; } h1 { font-size: 50px; } h2, legend { font-size: 28px; padding: 0; } p { margin: 10px 0 0; max-width: 62ch; }
+fieldset { border: 0; padding: 0; margin: 46px 0 0; min-width: 0; } button { font: 600 17px Archivo, sans-serif; color: inherit; background: none; border: 2px solid; border-radius: 6px; padding: 12px 20px; margin: 16px 8px 0 0; cursor: pointer; }

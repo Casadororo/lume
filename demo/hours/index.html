@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Opening hours that follow the sunset</title><link rel="stylesheet" href="base.css">
+<style>
+body { background: #12343b; color: #f3ecd8; padding: 44px 60px 120px; } h1 { font-size: 46px; } canvas { display: block; width: 100%; height: 400px; margin-top: 26px; } .now { display: flex; align-items: baseline; gap: 26px; margin-top: 18px; } .now b { font-size: 34px; font-stretch: 112%; font-weight: 800; } input { width: 100%; accent-color: #ffb43a; margin-top: 14px; } .row [aria-pressed=true] { background: #ffb43a; border-color: #ffb43a; color: #12343b; }
+</style>
+<h1>Opening hours that follow the sunset</h1><p>We open one hour after the sun is gone, so nobody pays to look at a blue sky. Drag to walk through the year.</p><canvas></canvas><input type="range" min="0" max="364" value="72" aria-label="Day of the year"><div class="now"><b id="day"></b><span id="say"></span></div>
+<fieldset data-lume="hours" class="row"><legend>Do we change the hours every week?</legend><button data-value="week">Every week</button><button data-value="month">Once a month, easier to print</button><button data-value="no" data-text="Why not?">Keep 8 pm all year</button></fieldset>
+<script>
+const c = document.querySelector("canvas"), g = c.getContext("2d"), r = document.querySelector("input"), set = d => 18.2 - 1.55 * Math.cos((d + 10) / 365 * 2 * Math.PI), clock = h => `${Math.floor(h)}:${String(Math.floor(h % 1 * 60)).padStart(2, "0")}`;
+function draw() {
+  const k = devicePixelRatio, W = c.clientWidth, H = 400, d = +r.value; c.width = W * k; c.height = H * k; g.scale(k, k); const x = i => i / 364 * W, y = h => 20 + (h - 15.5) / 9 * (H - 60);
+  g.fillStyle = "#1c4a52"; g.fillRect(0, 0, W, H - 40); const area = (from, color) => { g.fillStyle = color; g.beginPath(); g.moveTo(0, H - 40); for (let i = 0; i <= 364; i++) g.lineTo(x(i), y(set(i) + from)); g.lineTo(W, H - 40); g.fill(); };
+  area(-1.2, "#f7d794"); area(-.6, "#ffb43a"); area(0, "#e8743b"); area(.35, "#a8415b"); area(.7, "#4c3a72"); area(1, "#16204a");
+  g.fillStyle = "#f3ecd8"; for (let i = 0; i < 90; i++) { const a = (i * 137.5) % 364, h = set(a) + 1.4 + (i * .618 % 1) * 4; if (y(h) < H - 46) g.fillRect(x(a), y(h), 2, 2); }
+  g.font = "600 14px Archivo"; "January March May July September November".split(" ").forEach((m, i) => g.fillText(m, x(i * 61) + 4, H - 14)); g.strokeStyle = "#fff"; g.lineWidth = 3; g.beginPath(); g.moveTo(x(d), 0); g.lineTo(x(d), H - 40); g.stroke(); g.beginPath(); g.arc(x(d), y(set(d) + 1), 9, 0, 7); g.fillStyle = "#fff"; g.fill();
+  document.querySelector("#day").textContent = new Date(2027, 0, 1 + d).toLocaleDateString("en", { day: "numeric", month: "long" }); document.querySelector("#say").textContent = `the sun sets at ${clock(set(d))} and the doors open at ${clock(set(d) + 1)}`;
+}
+r.oninput = draw; onresize = draw; document.fonts.load("600 14px Archivo").then(draw); draw();
+</script></html>
