@@ -76,3 +76,7 @@ test("a choice made in a page is told in the words of the page, and a new versio
   const at = n => Object.fromEntries([...s.answers("p", "a", n)].map(([k, l]) => [k, l.value])); assert.deepEqual(at(1), { cut: "thin", sound: true, old: null }); assert.equal(at(2).cut, "thick"); assert.equal(at(2).sound, true);
   assert.match(s.words("p", s.take("p")), /answer given in the page, cut: "thin" \("Which cut\?": "Thin"\)/); const text = fs.readFileSync(path.join(s.root, "p", "comentarios.md"), "utf8"); assert.match(text, /Escolha na página, “Which cut\?”: Thin/); assert.match(text, /“sound”: sim/); assert.match(text, /“old”: nenhuma/);
 });
+test("what is written under a choice goes with it", t => {
+  const s = new Store(tmp(t)); s.deliver({ project: "p", id: "a", title: "A", from: page(tmp(t), { "index.html": "x" }) }); s.say("p", { kind: "answer", delivery: "a", version: 1, key: "gun", value: "change", question: "Rifle", choice: "Good, but change something", text: "thinner\nand darker" });
+  assert.match(s.words("p", s.take("p")), /"Good, but change something"\)\n  and wrote:\n    thinner\n    and darker/); assert.match(fs.readFileSync(path.join(s.root, "p", "comentarios.md"), "utf8"), /“Rifle”: Good, but change something\. Escreveu: thinner/);
+});

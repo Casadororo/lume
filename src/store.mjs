@@ -222,7 +222,7 @@ export class Store {
   // comentarios.md, for a person who opens the folder. It is written again from the lines each time.
   write(project) {
     const l = this.feedback(project).reverse(), one = t => String(t).replaceAll("\n", "\n  ");
-    const text = l.map(x => `- ${x.at.slice(0, 16).replace("T", " ")} UTC, ${this.head(project, x.delivery, x.version)?.title || x.delivery}, versão ${x.version}${x.read ? ", lido pelo agente" : ""}\n\n  ${x.kind === "answer" ? `Escolha na página, “${one(x.question || x.key)}”: ${one(chosen(x))}` : x.kind === "choice" ? `Resposta a “${this.named(project, x)}”: ${one([x.value?.name, x.text].filter(Boolean).join(". "))}` : `${x.piece ? `Sobre “${this.named(project, x)}”: ` : ""}${one(x.text)}`}\n${x.shot ? `\n  ![o ponto comentado](.comentarios/${x.shot})\n` : ""}`).join("\n");
+    const text = l.map(x => `- ${x.at.slice(0, 16).replace("T", " ")} UTC, ${this.head(project, x.delivery, x.version)?.title || x.delivery}, versão ${x.version}${x.read ? ", lido pelo agente" : ""}\n\n  ${x.kind === "answer" ? `Escolha na página, “${one(x.question || x.key)}”: ${one(chosen(x))}${x.text ? `. Escreveu: ${one(x.text)}` : ""}` : x.kind === "choice" ? `Resposta a “${this.named(project, x)}”: ${one([x.value?.name, x.text].filter(Boolean).join(". "))}` : `${x.piece ? `Sobre “${this.named(project, x)}”: ` : ""}${one(x.text)}`}\n${x.shot ? `\n  ![o ponto comentado](.comentarios/${x.shot})\n` : ""}`).join("\n");
     fs.writeFileSync(path.join(this.root, project, "comentarios.md"), `# Comentários\n\nEste arquivo é escrito pelo app: mudar aqui não muda o comentário.\n\n${text}`);
   }
 
@@ -231,7 +231,7 @@ export class Store {
     const titles = new Map(); const title = (id, n) => { const k = id + n; if (!titles.has(k)) titles.set(k, this.head(project, id, n)?.title || id); return titles.get(k); };
     return items.map(l => {
       const head = `[${l.delivery} v${l.version}] ${title(l.delivery, l.version)}${l.page ? `, ${l.page}` : ""}`;
-      if (l.kind === "answer") return `${head}\n  answer given in the page, ${l.key}: ${JSON.stringify(l.value)}${l.question || l.choice ? ` (${[l.question && `"${l.question}"`, l.choice && `"${l.choice}"`].filter(Boolean).join(": ")})` : ""}`;
+      if (l.kind === "answer") return `${head}\n  answer given in the page, ${l.key}: ${JSON.stringify(l.value)}${l.question || l.choice ? ` (${[l.question && `"${l.question}"`, l.choice && `"${l.choice}"`].filter(Boolean).join(": ")})` : ""}${l.text ? `\n  and wrote:\n    ${l.text.replaceAll("\n", "\n    ")}` : ""}`;
       if (l.kind === "choice") return `${head}\n  the person answered "${this.named(project, l)}" (question ${l.key}): ${l.value ? `${l.value.name} (option ${l.value.pick})` : "none of the options"}${l.text ? `\n    ${l.text.replaceAll("\n", "\n    ")}` : ""}`;
       if (l.piece) return `${head}\n  comment on "${this.named(project, l)}" (piece ${l.piece}): ${l.text.replaceAll("\n", "\n    ")}`;
       const at = l.where ? `\n  at: ${l.where.selector}${l.where.near ? `, near "${l.where.near}"` : ""} (${Math.round(l.where.x)},${Math.round(l.where.y)} of ${l.where.width}x${l.where.height})` : "";

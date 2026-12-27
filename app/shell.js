@@ -192,7 +192,7 @@ const called = new Map(), spell = k => { const t = k.split("/").at(-1).replace(/
 const chosen = (x, by) => x.choice || by?.choice || (x.value === null ? "Nenhuma" : x.value === true ? "Sim" : x.value === false ? "Não" : typeof x.value === "object" ? (Array.isArray(x.value) ? x.value.join(", ") || "Nenhuma" : JSON.stringify(x.value)) : String(x.value));
 function choices(l) {
   const n = l[0].version, fresh = l.filter(x => !x.read).length, by = x => called.get(`${at.project}/${at.id}/${n}/${x.key}`);
-  return el("li", { className: "picks" }, el("h3", {}, l.length === 1 ? "1 escolha" : `${l.length} escolhas`), el("dl", {}, ...l.map(x => el("div", {}, el("dt", {}, x.question || by(x)?.question || spell(x.key)), el("dd", {}, chosen(x, by(x)))))),
+  return el("li", { className: "picks" }, el("h3", {}, l.length === 1 ? "1 escolha" : `${l.length} escolhas`), el("dl", {}, ...l.map(x => el("div", {}, el("dt", {}, x.question || by(x)?.question || spell(x.key)), el("dd", {}, chosen(x, by(x))), ...(x.text ? [el("dd", { className: "wrote" }, x.text)] : [])))),
     el("div", { className: "from" }, `versão ${n}, ${!fresh ? "lidas pelo agente" : fresh === l.length ? "ainda não lidas" : fresh === 1 ? "1 ainda não lida" : `${fresh} ainda não lidas`}`));
 }
 function talk() {

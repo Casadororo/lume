@@ -130,32 +130,33 @@ let wanted = null;
 function show(key = "") { if (prefs().left) setPrefs({ left: false }); if (key) wanted = key; if (!win) open(); else { if (win.isMinimized()) win.restore(); if (!QUIET) { win.show(); win.focus(); } if (key) tell("open"); } }
 
 // ---- choices made in a page ----
-// They wait here, on the disk too, until the person saves them or puts them back. { "project/id/version": { given: { key: { value, question, choice, page } },
+// They wait here, on the disk too, until the person saves them or puts them back. { "project/id/version": { given: { key: { value, question, choice, text, page } },
 // was: what the page itself had stored before the first of them } }
 const DRAFTS = () => path.join(store.own, "escolhas.json"), placeOf = d => `${d.project}/${d.id}/${d.n}`; let drafts = {}, keeping;
 const keep = () => { clearTimeout(keeping); const f = DRAFTS(), text = JSON.stringify(drafts); keeping = setTimeout(() => { fs.writeFileSync(`${f}.part`, text); fs.renameSync(`${f}.part`, f); }, 200); };
 const waiting = () => Object.entries((now && drafts[placeOf(now)]?.given) || {});
 const values = d => ({ ...Object.fromEntries([...store.answers(d.project, d.id, d.n)].map(([k, l]) => [k, l.value])), ...Object.fromEntries(Object.entries(drafts[placeOf(d)]?.given || {}).map(([k, x]) => [k, x.value])) });
+const standing = d => { const texts = Object.fromEntries([...store.answers(d.project, d.id, d.n)].filter(([, l]) => l.text).map(([k, l]) => [k, l.text])); for (const [k, x] of Object.entries(drafts[placeOf(d)]?.given || {})) if (x.text) texts[k] = x.text; else delete texts[k]; return { answers: values(d), texts }; };
 function chose(key, value, said, was) {
   const k = placeOf(now), mine = (drafts[k] ||= { given: {}, was: {} }), saved = store.answers(now.project, now.id, now.n).get(key); mine.was = { ...was, ...mine.was };
   // the same as what is saved, or nothing where nothing was: there is nothing to save
-  if (saved ? saved.version === now.n && JSON.stringify(saved.value) === JSON.stringify(value) : value === null) delete mine.given[key]; else mine.given[key] = { value, ...said };
-  if (!Object.keys(mine.given).length) delete drafts[k]; keep(); strip();
+  if (saved ? saved.version === now.n && JSON.stringify(saved.value) === JSON.stringify(value) && (saved.text || "") === (said.text || "") : value === null) delete mine.given[key]; else mine.given[key] = { value, ...said };
+  if (!Object.keys(mine.given).length) delete drafts[k]; keep(); if (waiting().length !== shown) strip();
 }
 function save() {
   const l = waiting(); if (!l.length) return; const d = now;
   try { store.say(d.project, ...l.map(([key, x]) => ({ kind: "answer", delivery: d.id, version: d.n, key, ...x }))); } catch (e) { console.error(e); strip("failed"); return; }
-  delete drafts[placeOf(d)]; keep(); view.webContents.send("answers", values(d)); strip("saved"); tell("changed");
+  delete drafts[placeOf(d)]; keep(); view.webContents.send("answers", standing(d)); strip("saved"); tell("changed");
 }
 function discard() {
   const l = waiting(); if (!l.length) return; const { was } = drafts[placeOf(now)]; delete drafts[placeOf(now)]; keep(); strip();
-  view.webContents.send("discard", { answers: values(now), was, keys: l.map(([k]) => k) }); tell("changed");
+  view.webContents.send("discard", { ...standing(now), was, keys: l.map(([k]) => k) }); tell("changed");
 }
 // The strip lies over the page, in the lower corner, as a view of its own: the page cannot touch it, and it does not push the page.
-let band = null, bandReady = false, size = { w: 420, h: 96 }, frame = null, closing;
+let shown = 0, band = null, bandReady = false, size = { w: 420, h: 96 }, frame = null, closing;
 function strip(state = "") {
-  clearTimeout(closing); const count = waiting().length; if (!view || (!count && !state)) { if (band && win && !win.isDestroyed()) win.contentView.removeChildView(band); if (bandReady) band.webContents.send("strip", { count: 0 }); return; }
-  if (!band) { band = new WebContentsView({ webPreferences: { preload: path.join(here, "strip.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } }); band.setBackgroundColor("#00000000"); band.webContents.loadURL("lume://app/strip.html"); }
+  clearTimeout(closing); const count = shown = waiting().length; if (!view || (!count && !state)) { if (band && win && !win.isDestroyed()) win.contentView.removeChildView(band); if (bandReady) band.webContents.send("strip", { count: 0 }); return; }
+  if (!band) { band = new WebContentsView({ webPreferences: { preload: path.join(here, "strip.cjs"), focusOnNavigation: false, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } }); band.setBackgroundColor("#00000000"); band.webContents.loadURL("lume://app/strip.html"); }
   win.contentView.addChildView(band); laid(); if (bandReady) band.webContents.send("strip", { count, state, h: frame?.h, c: frame?.c }); if (state === "saved") closing = setTimeout(() => strip(), 1900);
 }
 const laid = () => { if (band && frame) band.setBounds(frame.width > 0 ? { x: Math.round(frame.x + frame.width - size.w), y: Math.round(frame.y + frame.height - size.h), width: size.w, height: size.h } : { x: 0, y: 0, width: 0, height: 0 }); };
@@ -262,6 +263,7 @@ ask("remove", (project, id) => { const l = store.feedback(project).find(x => x.i
 ask("copy", project => { const l = store.feedback(project).filter(x => !x.read); clipboard.writeText(store.words(project, l)); return l.length; });
 
 // From the page of a delivery. It may only say where a click fell and give answers, and those are data, never the owner's words.
+const prose = s => String(s ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f]+/g, " ").trim().slice(0, 4000);
 const word = (s, n) => String(s ?? "").replace(/[\u0000-\u001f]+/g, " ").slice(0, n), num = x => (Number.isFinite(x) ? x : 0);
 const fromPage = (e, f) => { if (view && e.sender === view.webContents && e.senderFrame === view.webContents.mainFrame && ofHost(new URL(e.senderFrame.url).hostname)?.id === now.id) f(); };
 ipcMain.on("picked", (e, p) => fromPage(e, async () => {
@@ -275,13 +277,18 @@ ipcMain.on("picked", (e, p) => fromPage(e, async () => {
 }));
 let budget = 200; setInterval(() => { budget = 200; }, 60000).unref();
 // the page waits for this one, so it is always answered, and once: Electron sends the first value that is set
-ipcMain.on("answers", e => { let a = {}; if (view && e.sender === view.webContents && now) try { a = values(now); } catch { /* none yet */ } e.returnValue = a; });
+ipcMain.on("answers", e => { let a = {}; if (view && e.sender === view.webContents && now) try { a = standing(now); } catch { /* none yet */ } e.returnValue = a; });
 ipcMain.on("named", (e, l) => fromPage(e, () => { if (Array.isArray(l)) tell("named", { place: placeOf(now), names: l.slice(0, 200).map(x => ({ key: word(x?.key, 120), question: word(x?.question, 160), choice: word(x?.choice, 160) })) }); }));
 ipcMain.on("answer", (e, key, value, said, was) => fromPage(e, () => {
   let text; try { text = JSON.stringify(value ?? null); } catch { return; }
   if (typeof key !== "string" || !key.trim() || text.length > 20000 || budget-- <= 0) return;
-  const words = Object.fromEntries(["question", "choice"].map(k => [k, word(said?.[k], 160)]).filter(([, v]) => v)), old = Object.fromEntries(Object.entries(was && typeof was === "object" ? was : {}).filter(([, v]) => v === null || (typeof v === "string" && v.length < 20000)).slice(0, 200));
-  chose(word(key, 120), JSON.parse(text), { ...words, page: pageOf(e.senderFrame.url) }, old);
+  const words = Object.fromEntries(["question", "choice"].map(k => [k, word(said?.[k], 160)]).filter(([, v]) => v)), written = prose(said?.text), old = Object.fromEntries(Object.entries(was && typeof was === "object" ? was : {}).filter(([, v]) => v === null || (typeof v === "string" && v.length < 20000)).slice(0, 200));
+  chose(word(key, 120), JSON.parse(text), { ...words, ...(written && { text: written }), page: pageOf(e.senderFrame.url) }, old);
+}));
+// what the person writes under a choice belongs to that choice, also when it was saved long ago
+ipcMain.on("text", (e, key, t) => fromPage(e, () => {
+  key = word(key, 120); const l = drafts[placeOf(now)]?.given[key] || store.answers(now.project, now.id, now.n).get(key), text = prose(t); if (!l) return;
+  chose(key, l.value, { ...(l.question && { question: l.question }), ...(l.choice && { choice: l.choice }), ...(text && { text }), page: pageOf(e.senderFrame.url) }, {});
 }));
 
 // The window. It is made again each time it opens, so while only the icon is there the app takes little room. behind: only its button in the taskbar, with the number.
