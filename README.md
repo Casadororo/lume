@@ -15,6 +15,8 @@ abrir. A conversa continua no chat do Claude Code, e o app não precisa estar ab
 - **Escolhas na página:** o que você escolhe fica marcado e uma barra no canto pergunta se salva ou descarta. Só o que você salva vai
   para o agente, com a pergunta e a resposta escritas como estavam na página. Uma opção como “bom, mas mude algo” abre um campo
   para você escrever o quê.
+- **Esperando a sua resposta:** página que você viu e tem pergunta sem resposta fica numa seção própria, com quantas faltam. Ela sai dali
+  quando você responde tudo ou clica em “Não vou responder”.
 - **Comentário no ponto:** clique num lugar da página e escreva. O agente recebe o texto, o lugar e a imagem. Na Principal, o
   comentário fica na peça, e a resposta a uma pergunta é um clique.
 

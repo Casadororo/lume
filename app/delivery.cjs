@@ -64,6 +64,8 @@ function outline(key) {
   const b = g.b, like = e => `${e.className}|${e.getAttribute("style") || ""}`, rest = b ? [...b.parentElement.children].filter(e => e !== b && e.localName === b.localName) : [];
   if (b && !b.matches("input,option") && !b.matches("[aria-pressed=true],[aria-checked=true],[aria-selected=true]") && !b.querySelector("input:checked") && rest.length && rest.every(e => like(e) === like(b))) b.setAttribute("data-lume-on", "");
 }
+// The questions that stand in the page, for the app to know which of them wait for an answer.
+let told = ""; const tellAsks = () => { const l = [...document.querySelectorAll("[data-lume],[data-key]")].filter(g => g.dataset.lume || g.querySelectorAll("button,input,[data-value],[data-v]").length > 1).map(g => g.dataset.lume || g.dataset.key), s = l.join("\n"); if (l.length && s !== told) { told = s; ipcRenderer.send("asks", [...new Set(l)]); } };
 const dress = () => { for (const key of Object.keys(answers)) { outline(key); field(key); } };
 
 // A page may keep its choices in localStorage by itself. What stood there before the click is kept with the answer, so it can be put back.
@@ -114,8 +116,8 @@ addEventListener("change", e => {
 // weaker than any rule of the page, so a page that forgets to show what is chosen shows it all the same
 webFrame.insertCSS("[data-lume] [aria-pressed=true], [data-lume][aria-pressed=true], [data-lume-on] { outline: 3px solid currentColor; outline-offset: 2px; }", { cssOrigin: "user" });
 addEventListener("DOMContentLoaded", () => {
-  markAll(); learn(); dress(); let soon = 0, later = 0; new MutationObserver(l => {
-    if (!later && Object.keys(answers).length && l.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && n.localName !== "lume-text"))) later = setTimeout(() => { later = 0; dress(); }, 250);
+  markAll(); learn(); dress(); tellAsks(); let soon = 0, later = 0; new MutationObserver(l => {
+    if (!later && l.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && n.localName !== "lume-text"))) later = setTimeout(() => { later = 0; dress(); tellAsks(); }, 250);
     if (!soon && l.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches("[data-lume]") || n.querySelector("[data-lume]") || n.closest("[data-lume]"))))) soon = requestAnimationFrame(() => { soon = 0; markAll(); });
   }).observe(document.documentElement, { childList: true, subtree: true });
 });

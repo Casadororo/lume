@@ -87,7 +87,13 @@ const drawing = d => path.join(store.own, "capas", d.project, `${d.id}-${d.n}.jp
 
 let win, view, now, picked, ready;
 const tell = (what, data) => { if (win && !win.isDestroyed()) win.webContents.send(what, data); };
-const listed = () => store.list().map(d => (d.main ? { ...d, ...news(d), later: (seen[keyOf(d)] || 0) < d.n } : { ...d, waits: Object.keys(drafts[placeOf(d)]?.given || {}).length, isNew: (seen[`${d.project}/${d.id}`] || 0) < d.n, first: !seen[`${d.project}/${d.id}`], drawn: fs.existsSync(drawing(d)) }));
+// What a page still waits for: its questions without an answer, also those whose key exists only when the page runs (seen.asks), until the person says they will not answer (seen.passed).
+function lacking(d, lines) {
+  const a = store.asked(d.project, d.id, d.n), keys = [...new Set([...a.keys, ...(seen.asks?.[placeOf(d)] || [])])]; if (!a.some && !keys.length) return 0;
+  const given = new Map(lines.filter(l => l.kind === "answer" && l.delivery === d.id && l.version <= d.n).map(l => [l.key, l.value])); for (const [k, x] of Object.entries(drafts[placeOf(d)]?.given || {})) given.set(k, x.value);
+  return Store.unanswered({ some: a.some, keys }, [...given].filter(([, v]) => v !== null).map(([k]) => k));
+}
+const listed = () => { const talk = new Map(), lines = p => talk.get(p) || talk.set(p, store.feedback(p)).get(p); return store.list().map(d => (d.main ? { ...d, ...news(d), later: (seen[keyOf(d)] || 0) < d.n } : { ...d, waits: Object.keys(drafts[placeOf(d)]?.given || {}).length, isNew: (seen[`${d.project}/${d.id}`] || 0) < d.n, first: !seen[`${d.project}/${d.id}`], lacks: lacking(d, lines(d.project)), passed: seen.passed?.[keyOf(d)] === d.n, drawn: fs.existsSync(drawing(d)) })); };
 // What is new in a main page, piece by piece. The first time all of it is, so nothing is marked.
 function news(d) {
   const b = store.book(d.project, d.id, d.n), was = seen.main?.[`${d.project}/${d.id}`]; if (!b) return { broken: true, marks: {}, questions: [] };
@@ -250,6 +256,7 @@ ask("reveal", async () => { const mine = view; await ready; if (mine && view ===
 ask("back", () => { if (view?.webContents.navigationHistory.canGoBack()) view.webContents.navigationHistory.goBack(); });
 ask("again", () => view?.webContents.reload());
 ask("place", r => { frame = r; laid(); if (view) view.setBorderRadius(r.round ? 6 : 0); if (view) view.setBounds({ x: Math.round(r.x), y: Math.round(r.y), width: Math.max(0, Math.round(r.width)), height: Math.max(0, Math.round(r.height)) }); });
+ask("pass", (d, on) => { known(d); seen.passed ||= {}; if (on) seen.passed[keyOf(d)] = d.n; else delete seen.passed[keyOf(d)]; remember(); tell("changed"); });
 ask("seen-all", l => { for (const d of l) { known(d); seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); } remember(); tell("changed"); });
 ask("run", async d => { const v = store.version(known(d).project, d.id, d.n); if (!v?.run) return "Esta entrega não tem o que executar."; seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); remember(); return QUIET ? "" : shell.openPath(v.run); });
 ask("pick", on => { picked = null; view?.webContents.send("pick", !!on); if (on) view?.webContents.focus(); });
@@ -279,6 +286,10 @@ let budget = 200; setInterval(() => { budget = 200; }, 60000).unref();
 // the page waits for this one, so it is always answered, and once: Electron sends the first value that is set
 ipcMain.on("answers", e => { let a = {}; if (view && e.sender === view.webContents && now) try { a = standing(now); } catch { /* none yet */ } e.returnValue = a; });
 ipcMain.on("named", (e, l) => fromPage(e, () => { if (Array.isArray(l)) tell("named", { place: placeOf(now), names: l.slice(0, 200).map(x => ({ key: word(x?.key, 120), question: word(x?.question, 160), choice: word(x?.choice, 160) })) }); }));
+ipcMain.on("asks", (e, l) => fromPage(e, () => {
+  const a = store.asked(now.project, now.id, now.n), k = placeOf(now), had = seen.asks?.[k] || [], more = a.some && Array.isArray(l) ? l.slice(0, 200).map(x => word(x, 120)).filter(x => x && !a.keys.includes(x) && !had.includes(x)) : []; if (!more.length) return;
+  const mine = `${now.project}/${now.id}/`; seen.asks = Object.fromEntries(Object.entries(seen.asks || {}).filter(([x]) => !x.startsWith(mine) || x === k)); seen.asks[k] = [...had, ...more].slice(0, 200); remember(); tell("changed");
+}));
 ipcMain.on("answer", (e, key, value, said, was) => fromPage(e, () => {
   let text; try { text = JSON.stringify(value ?? null); } catch { return; }
   if (typeof key !== "string" || !key.trim() || text.length > 20000 || budget-- <= 0) return;

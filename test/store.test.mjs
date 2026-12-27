@@ -80,3 +80,9 @@ test("what is written under a choice goes with it", t => {
   const s = new Store(tmp(t)); s.deliver({ project: "p", id: "a", title: "A", from: page(tmp(t), { "index.html": "x" }) }); s.say("p", { kind: "answer", delivery: "a", version: 1, key: "gun", value: "change", question: "Rifle", choice: "Good, but change something", text: "thinner\nand darker" });
   assert.match(s.words("p", s.take("p")), /"Good, but change something"\)\n  and wrote:\n    thinner\n    and darker/); assert.match(fs.readFileSync(path.join(s.root, "p", "comentarios.md"), "utf8"), /“Rifle”: Good, but change something\. Escreveu: thinner/);
 });
+test("the questions of a page are known, and which of them have no answer", t => {
+  const s = new Store(tmp(t)), give = (id, files) => { s.deliver({ project: "p", id, title: id, from: page(tmp(t), files) }); return s.asked("p", id, 1); };
+  assert.deepEqual(give("a", { "index.html": `<div data-key="gun"></div><div data-key="rule/red"></div><p data-key="'+k+'"></p><script>window.lume?.answer(k, 1)</script>` }), { some: true, keys: ["gun", "rule/red"] });
+  assert.deepEqual(give("b", { "index.html": `<fieldset data-lume="cut"></fieldset><i data-key="x"></i>` }), { some: true, keys: ["cut"] }); assert.deepEqual(give("c", { "index.html": `<i data-key="x"></i><script>quiz.answer(1)</script>` }), { some: false, keys: [] });
+  const un = (keys, given, some = true) => Store.unanswered({ some, keys }, given); assert.equal(un(["gun", "big-gun"], ["demo/gun"]), 1); assert.equal(un(["gun"], ["shotgun"]), 1); assert.equal(un([], []), 1); assert.equal(un([], ["x"]), 0); assert.equal(un([], [], false), 0);
+});

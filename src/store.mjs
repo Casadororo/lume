@@ -32,7 +32,7 @@ const chosen = x => x.choice || (x.value === null ? "nenhuma" : x.value === true
 export class Store {
   constructor(root = folder()) {
     if (!root) throw new Error("no folder was chosen yet: open the Lume app once and choose where the deliveries live");
-    this.root = path.resolve(root); this.own = OWN.map(n => path.join(this.root, n)).find(d => fs.existsSync(d)) || path.join(this.root, OWN[0]); this.heads = new Map(); this.books = new Map();
+    this.root = path.resolve(root); this.own = OWN.map(n => path.join(this.root, n)).find(d => fs.existsSync(d)) || path.join(this.root, OWN[0]); this.heads = new Map(); this.asks = new Map(); this.books = new Map();
     fs.mkdirSync(this.own, { recursive: true });
     const about = path.join(this.own, "config.json"); if (!fs.existsSync(about)) fs.writeFileSync(about, JSON.stringify({ format: 1 }) + "\n");
   }
@@ -97,6 +97,21 @@ export class Store {
   }
   cover(project, id, n) { const c = isName(project) && isName(id) && this.head(project, id, n)?.cover; return c && TYPES.test(c.type) ? path.join(this.dir(project, id, n), `.capa.${c.type}`) : null; }
 
+  // What the pages of a version ask, by the key of each question, read once from their text. some: they do ask, though a key may be made only when the page runs.
+  asked(project, id, n) {
+    const k = `${project}/${id}/${n}`; if (this.asks.has(k)) return this.asks.get(k);
+    const v = this.version(project, id, n), keys = new Set(); let some = false; if (!v) return { some, keys: [] };
+    for (const r of v.main ? [] : Object.keys(v.files).filter(r => /\.(?:html?|m?js)$/i.test(r)).slice(0, 60)) {
+      let text = ""; try { const f = path.join(this.dir(project, id, n), r); if (fs.statSync(f).size < 1e6) text = fs.readFileSync(f, "utf8"); } catch { continue; }
+      const asks = /\b(?:lume|vitrine)\s*(?:\?\.|\.)\s*answer\s*\(/.test(text), own = /\bdata-lume\s*=/.test(text); if (!asks && !own) continue; some = true;
+      for (const [, name, key] of text.matchAll(/\bdata-(lume|key)\s*=\s*["']([\w][\w/.: -]{0,119})["']/g)) if (name === "lume" || asks) keys.add(key);
+    }
+    const out = { some, keys: [...keys] }; this.asks.set(k, out); return out;
+  }
+  // How many of those questions have no answer yet. given: the keys that have one. A page may put a word of its own before the key.
+  static unanswered({ some, keys }, given) {
+    const is = (g, k) => g === k || (g.endsWith(k) && /[^a-z0-9]/i.test(g.at(-k.length - 1))); return keys.length ? keys.filter(k => !given.some(g => is(g, k))).length : some && !given.length ? 1 : 0;
+  }
   // A version without its files, which can be thousands. It never changes, so it is read once.
   head(project, id, n) {
     const k = `${project}/${id}/${n}`; if (this.heads.has(k)) return this.heads.get(k);

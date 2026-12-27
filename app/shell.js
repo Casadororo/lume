@@ -64,12 +64,12 @@ const sign = text => { const h = el("h2", { className: "sign" }, text); h.datase
 function letterAll() { for (const h of document.querySelectorAll(".sign")) { const label = h.closest(".label"); letter(h, label ? Math.max(64, Math.min(label.clientHeight * .58, label.clientHeight - 126 - Math.min(130, label.querySelector("p")?.scrollHeight || 0))) : 260); } }
 
 function rail() {
-  const names = [...new Set(all.map(d => d.project))].sort(), main = mainNow(), pages = all.filter(d => !d.main && (!scope() || d.project === scope())), news = p => all.filter(d => !p || d.project === p).reduce((n, d) => n + (d.main ? waiting(d) : d.isNew ? 1 : 0), 0);
-  const side = (v, name, n) => el("button", { "aria-pressed": String(sight() === v), onclick: () => { if (sight() === v) return; view = v; draw(); $("#home").scrollTop = 0; } }, name, n ? el("span", { className: "count", title: "Para você ver" }, String(n)) : null);
-  const row = (p, name) => el("button", { "aria-current": project === p ? "page" : null, onclick: () => { project = p; shown = ""; view = ""; draw(); $("#home").scrollTop = 0; } }, name, news(p) ? el("span", { className: "count", title: "Ainda não vistas" }, String(news(p))) : null);
+  const names = [...new Set(all.map(d => d.project))].sort(), main = mainNow(), pages = all.filter(d => !d.main && (!scope() || d.project === scope())), news = p => all.filter(d => !p || d.project === p).reduce((n, d) => n + (d.main ? waiting(d) : calls(d) ? 1 : 0), 0);
+  const side = (v, name, n) => el("button", { "aria-pressed": String(sight() === v), onclick: () => { if (sight() === v) return; view = v; draw(); $("#home").scrollTop = 0; } }, name, n ? el("span", { className: "count", title: "Para você ver ou responder" }, String(n)) : null);
+  const row = (p, name) => el("button", { "aria-current": project === p ? "page" : null, onclick: () => { project = p; shown = ""; view = ""; draw(); $("#home").scrollTop = 0; } }, name, news(p) ? el("span", { className: "count", title: "Para você ver ou responder" }, String(news(p))) : null);
   const item = (text, f, title) => el("button", { title, onclick: () => { $("#menu").hidePopover(); f(); } }, text);
   fill($("#top"), el("h1", {}, "Lume"), el("nav", { "aria-label": "Projetos" }, ...(names.length > 1 ? [row("", "Todos"), ...names.map(p => row(p, p))] : [])),
-    main && pages.length ? el("div", { className: "sides", role: "group", "aria-label": "O que mostrar" }, side("main", "Principal", waiting(main)), side("pages", "Páginas", pages.filter(d => d.isNew).length)) : null,
+    main && pages.length ? el("div", { className: "sides", role: "group", "aria-label": "O que mostrar" }, side("main", "Principal", waiting(main)), side("pages", "Páginas", pages.filter(calls).length)) : null,
     home.folder ? el("button", { className: "bare", popovertarget: "news" }, "Avisos", home.notices.some(x => x.unread) ? el("span", { className: "count", title: "Ainda não vistos" }, String(home.notices.filter(x => x.unread).length)) : null) : null,
     home.folder ? el("button", { className: "bare", popovertarget: "menu" }, "Pasta e agente") : null,
     home.folder ? el("div", { id: "menu", popover: "auto" }, item("Copiar instruções do agente", async () => { await app.rules(); note("Instruções copiadas. Cole no CLAUDE.md do projeto."); }), item("Abrir a pasta", () => app.show(), home.folder), item("Trocar de pasta", () => start(true))) : null);
@@ -106,6 +106,9 @@ const welcome = () => el("div", { className: "empty" }, sign("Onde ficam as entr
 
 const plate = d => { const src = srcOf(d); if (src) return el("img", { src, alt: "" }); const b = el("span", { className: "blank" }, d.title); b.style.setProperty("--own", ownHue(d)); return b; };
 const waits = d => (d.waits === 1 ? "1 escolha por salvar" : `${d.waits} escolhas por salvar`);
+// Seen, and yet something in it waits for the person: a question without an answer, or a choice that was not saved.
+const owes = d => !d.main && !d.isNew && !!(d.waits || (d.lacks && !d.passed)), calls = d => d.isNew || owes(d);
+const due = d => [d.waits ? waits(d) : "", d.lacks && !(d.passed && !d.isNew) ? (d.lacks === 1 ? "falta 1 resposta" : `faltam ${d.lacks} respostas`) : ""].filter(Boolean).join(", ");
 const begin = (d, from) => (d.open ? enter(d, d.n, from) : run(d));
 const fromOf = d => `${project || new Set(all.map(x => x.project)).size < 2 ? "" : `${d.project}, `}${when(d.at)}${d.n > 1 ? `, versão ${d.n}` : ""}`;
 
@@ -113,8 +116,9 @@ const fromOf = d => `${project || new Set(all.map(x => x.project)).size < 2 ? ""
 function hero(d) {
   const said = unread(d.project), picture = plate(d);
   return [el("button", { className: "glass", onclick: () => begin(d, picture), "aria-label": `${d.open ? "Abrir" : "Executar"} ${d.title}` }, picture),
-    el("div", { className: "label" }, el("div", { className: "from" }, d.isNew ? el("span", { className: "tag" }, d.first ? "Nova" : "Mudou") : null, el("span", {}, fromOf(d)), d.waits ? el("b", {}, waits(d)) : null), sign(d.title), d.text ? el("p", {}, d.text) : null,
-      el("div", { className: "row" }, d.open ? el("button", { className: "act", onclick: () => begin(d, picture) }, "Abrir") : null, d.run ? el("button", { className: d.open ? null : "act", onclick: () => run(d), title: d.run }, "Executar") : null, said ? el("button", { className: "bare", onclick: () => copy(d.project) }, said === 1 ? "Copiar 1 comentário" : `Copiar ${said} comentários`) : null))];
+    el("div", { className: "label" }, el("div", { className: "from" }, d.isNew ? el("span", { className: "tag" }, d.first ? "Nova" : "Mudou") : null, el("span", {}, fromOf(d)), due(d) ? el("b", {}, due(d)) : null), sign(d.title), d.text ? el("p", {}, d.text) : null,
+      el("div", { className: "row" }, d.open ? el("button", { className: "act", onclick: () => begin(d, picture) }, "Abrir") : null, d.run ? el("button", { className: d.open ? null : "act", onclick: () => run(d), title: d.run }, "Executar") : null, said ? el("button", { className: "bare", onclick: () => copy(d.project) }, said === 1 ? "Copiar 1 comentário" : `Copiar ${said} comentários`) : null,
+        !d.isNew && d.lacks ? el("button", { className: "bare", title: d.passed ? "A página volta para as que esperam a sua resposta" : "A página vai para as já vistas", onclick: () => app.pass({ project: d.project, id: d.id, n: d.n }, !d.passed) }, d.passed ? "Quero responder" : "Não vou responder") : null))];
 }
 let resting; const rest = d => { clearTimeout(resting); resting = setTimeout(() => put(d), 160); };
 function put(d) {
@@ -125,25 +129,25 @@ function put(d) {
 function piece(d) {
   const picture = plate(d), e = el("article", { className: "piece", "aria-current": keyOf(d) === shown ? "true" : null, onpointerenter: () => rest(d), onpointerleave: () => clearTimeout(resting) },
     el("button", { className: "pic", onclick: () => { clearTimeout(resting); begin(d, picture); }, onfocus: e => { if (e.target.matches(":focus-visible")) put(d); }, "aria-label": `${d.open ? "Abrir" : "Executar"} ${d.title}` }, picture),
-    el("h3", { title: d.title }, d.title), el("div", { className: "from" }, d.isNew ? el("b", {}, d.first ? "Nova, " : "Mudou, ") : null, fromOf(d), d.waits ? el("b", {}, `, ${waits(d)}`) : null));
+    el("h3", { title: d.title }, d.title), el("div", { className: "from" }, d.isNew ? el("b", {}, d.first ? "Nova, " : "Mudou, ") : null, fromOf(d), due(d) ? el("b", {}, `, ${due(d)}`) : null));
   e.dataset.key = keyOf(d); return e;
 }
 
 // A project may have a main page beside its deliveries. It is what one sees first, unless a delivery is waiting.
 const scope = () => project || (new Set(all.map(d => d.project)).size === 1 ? all[0].project : ""), mainNow = () => (scope() ? all.find(d => d.main && d.project === scope()) : null);
 const answerTo = (d, id) => (said[d.project] || []).find(l => l.kind === "choice" && l.delivery === d.id && l.key === id), waiting = d => (d.isNew ? 1 : Object.keys(d.marks).length) + d.questions.filter(q => !answerTo(d, q)).length;
-function sight() { const pages = all.filter(d => !d.main && (!scope() || d.project === scope())); if (!mainNow()) return "pages"; if (!pages.length) return "main"; return view ||= pages.some(d => d.isNew) ? "pages" : "main"; }
+function sight() { const pages = all.filter(d => !d.main && (!scope() || d.project === scope())); if (!mainNow()) return "pages"; if (!pages.length) return "main"; return view ||= pages.some(calls) ? "pages" : "main"; }
 
 let order = [];
 function draw() {
   rail(); if (home.folder && sight() === "main") { order = []; drawMain(mainNow()); return; } leaveMain();
-  const mine = all.filter(d => !d.main && (!project || d.project === project)), fresh = mine.filter(d => d.isNew).sort((a, b) => b.weight - a.weight || b.at.localeCompare(a.at)), old = mine.filter(d => !d.isNew), wall = $("#home");
+  const mine = all.filter(d => !d.main && (!project || d.project === project)), fresh = mine.filter(d => d.isNew).sort((a, b) => b.weight - a.weight || b.at.localeCompare(a.at)), owed = mine.filter(owes), old = mine.filter(d => !calls(d)), wall = $("#home");
   if (!home.folder) { fill(wall, welcome()); letterAll(); paintFor(null); return; }
   if (!mine.length) { fill(wall, el("div", { className: "empty" }, sign("Nada foi entregue ainda"), el("p", {}, "No alto da janela, em “Pasta e agente”, copie as instruções do agente e cole no CLAUDE.md do seu projeto. A partir daí, o que o agente entregar aparece aqui sozinho. O comando que ele usa:"), el("code", {}, 'lume deliver pasta-da-pagina --title "O que é"'))); letterAll(); paintFor(null); return; }
-  order = [...fresh, ...old]; const d = order.find(x => keyOf(x) === shown) || order[0], several = order.length > 1; shown = keyOf(d);
+  order = [...fresh, ...owed, ...old]; const d = order.find(x => keyOf(x) === shown) || order[0], several = order.length > 1; shown = keyOf(d);
   const shelf = (name, list, className, ...more) => (list.length && several ? el("section", { className: "shelf" }, el("header", {}, el("h2", {}, name), ...more), el("div", { className }, ...list.map(piece))) : null);
   fill(wall, el("section", { className: several ? "show" : "show alone" }, ...hero(d)),
-    shelf("Desde a última vez que você olhou", fresh, "wall fresh", el("button", { className: "bare", onclick: () => app.seenAll(fresh.map(({ project, id, n }) => ({ project, id, n }))) }, "Marcar tudo como visto")), shelf(fresh.length ? "Já vistas" : "Todas já vistas", old, "wall"));
+    shelf("Desde a última vez que você olhou", fresh, "wall fresh", el("button", { className: "bare", onclick: () => app.seenAll(fresh.map(({ project, id, n }) => ({ project, id, n }))) }, "Marcar tudo como visto")), shelf("Esperando a sua resposta", owed, "wall"), shelf(fresh.length || owed.length ? "Já vistas" : "Todas já vistas", old, "wall"));
   letterAll(); paintFor(d);
 }
 addEventListener("keydown", e => {
