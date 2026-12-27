@@ -1,12 +1,16 @@
 # Lume
 
 O agente entrega, você olha e comenta. Uma entrega é uma página web inteira (HTML, CSS, JS, 3D, som) ou um programa para
-abrir. A conversa continua no chat do Claude Code, e o app não precisa estar aberto para o agente trabalhar.
+abrir. A conversa continua no chat do Claude Code, e o app não precisa estar aberto: uma entrega o liga ao lado do relógio.
 
 - **Desde a última vez que você olhou:** o que é novo ou mudou vem primeiro, grande, e a parede toma a cor dele. As setas ← e → passam para o próximo.
 - **Duas visões de cada projeto:** em **Páginas**, as entregas avulsas, para olhar uma vez. Em **Principal**, a página que fica e
   cresce: os capítulos, cada peça com as versões de antes e o motivo de terem saído, as perguntas que esperam você e as decisões
   com as suas palavras. Só o que mudou desde a sua última visita aparece marcado.
+- **Avisos:** o que chega aparece num aviso do Windows, com som, e o número de novidades fica no ícone, na barra de tarefas e ao
+  lado do relógio. O agente também manda recados. Clicar no aviso abre a página. Se as
+  notificações do Windows estiverem desligadas, o app toca o som ele mesmo. Fechar a janela não desliga o app: ele fica ao
+  lado do relógio. Para desligar, botão direito no ícone, **Sair**. O som e o resto se escolhem em **Avisos**, no alto da janela.
 - **Versões:** cada entrega é uma cópia congelada. As antigas continuam abrindo.
 - **Comentário no ponto:** clique num lugar da página e escreva. O agente recebe o texto, o lugar e a imagem. Na Principal, o
   comentário fica na peça, e a resposta a uma pergunta é um clique.
@@ -29,6 +33,7 @@ Lume/
     <entrega>/v1/  v2/     a página inteira de cada versão
     comentarios.md         o que você disse, para ler sem o app
     .comentarios/          o mesmo para o agente, com as imagens
+    .avisos.jsonl          os recados do agente
   .lume/                   o que você já viu e as capas
 ```
 
@@ -42,4 +47,4 @@ Cada versão roda isolada: sem acesso aos seus arquivos, ao app ou a outra entre
 ## Desenvolver
 
 `npm install`, `npm start` abre o app do código, `npm test` e `npm run smoke` (o app de verdade, numa janela fora da tela) testam,
-`npm run dist` faz o instalador em `dist/`. `npm run icon` refaz o ícone a partir dos dois desenhos em `assets/`. `LUME_DATA` muda onde o app guarda qual pasta está aberta, e `LUME_HOME` a pasta.
+`npm run dist` faz o instalador em `dist/`. `npm run icon` refaz o ícone e os números dele a partir dos dois desenhos em `assets/`. `LUME_DATA` muda onde o app guarda qual pasta está aberta, e `LUME_HOME` a pasta.

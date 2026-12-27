@@ -10,8 +10,9 @@ window.out = { b, n: (await (await fetch("data.json")).json()).n, part: (await (
 localStorage.x = "kept"; lume.answer("cor", { pick: 2 }); vitrine.answer("antes", 1);`); fs.writeFileSync(path.join(d, "js/b.js"), "export const b = 5;");
 s.deliver({ project: "p", title: "First <img src=x onerror=alert(1)>", id: "one", from: d }); s.deliver({ project: "p", title: "Other", from: d });
 const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, what) => { for (let i = 0; i < 100; i++) { try { const x = await f(); if (x) return x; } catch { /* not yet */ } await wait(100); } throw new Error("never: " + what); };
-const stop = setTimeout(() => { console.error("smoke: took too long"); app.exit(1); }, 50000);
+const stop = setTimeout(() => { console.error("smoke: took too long"); app.exit(1); }, 58000);
 // Electron says "ready" only when this file has run to its end, so nothing below may be awaited here.
+const rings = []; let count = 0; app.on("lume:ring", r => rings.push(r)); app.on("lume:count", n => { count = n; });
 await import("../app/main.mjs");
 let code = 1;
 (async () => { try {
@@ -53,6 +54,14 @@ let code = 1;
   await js("document.querySelector('.item .say .act').click()"); assert.equal(await until(() => view()?.executeJavaScript("location.search"), "the page of the piece"), "?z=1"); await js("document.querySelector('#bar button').click()"); await until(() => js("document.querySelector('#chapter')?.checkVisibility()"), "back in the chapter"); await has(".item h2", "Piece");
   await js("dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))"); await has("#chapter .sign", "Second"); await press("Decisões"); await has(".day h3", "Done"); await press("Páginas"); await until(() => js("document.querySelectorAll('.show .glass').length === 1 && document.querySelectorAll('.piece').length === 3 && !document.querySelector('#chapter')"), "the pages again");
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, "data", "pasta.json"), "utf8")).folder, s.root, "the command finds the folder");
+  // the person is told: once for what came together, and also with the window closed, when only the icon beside the clock is there
+  assert.equal(rings[0].title, "2 novidades em p"); assert.ok(rings.some(r => r.title === "Third" && r.key === "p/third" && r.picture), "a page that arrives rings, with its picture"); assert.ok(rings.some(r => r.key === "p/main" && r.text === "1 peça mudou."), "the main page says what changed");
+  await js("document.hasFocus = () => true; view = 'main'; draw()"); await until(() => count === 2, "the main page was looked at, and two pages were not"); win.close(); await until(() => win.isDestroyed(), "the window closed"); rings.length = 0;
+  s.deliver({ project: "p", title: "Small repair", id: "one", from: d, quiet: true }); await until(() => count === 3, "it is counted"); s.note("p", "Preciso de você", "third"); await until(() => rings.length, "the notice"); assert.deepEqual(rings.map(r => [r.title, r.text, r.key]), [["Recado de p", "Preciso de você", "p/third"]]); assert.equal(count, 4);
+  const w2 = await until(() => BrowserWindow.getAllWindows().find(w => w.webContents.getURL().startsWith("lume:")), "its button in the taskbar"), js2 = c => w2.webContents.executeJavaScript(c); await until(() => js2("document.querySelectorAll('.piece').length === 3"), "the list again");
+  w2.webContents.setAudioMuted(true); const played = new Promise(y => w2.webContents.once("media-started-playing", y)); w2.webContents.send("sound"); await Promise.race([played, wait(4000).then(() => { throw new Error("no sound"); })]);
+  app.emit("lume:click", "p/third"); await until(() => js2("at?.id === 'third'"), "the notice leads to its page"); await until(() => count === 3, "it was seen"); await js2("document.querySelector('#bar button').click()"); await until(() => js2("!at && document.querySelector('[popovertarget=news] .count')?.textContent === '3'"), "the number in the window");
+  await js2("document.querySelector('[popovertarget=news]').click()"); await until(() => count === 2, "the words were read"); assert.equal(await js2("document.querySelector('#news li b').parentElement.textContent.startsWith('Novo, recado de p')"), true); assert.equal(await js2("document.querySelector('#news').matches(':popover-open')"), true, "the list stays open");
   code = 0; console.log("smoke: ok");
 } catch (e) { console.error("smoke:", e); }
 clearTimeout(stop); process.on("exit", () => { try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* still open */ } }); app.exit(code); })();

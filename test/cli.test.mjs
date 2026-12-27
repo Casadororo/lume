@@ -22,3 +22,8 @@ test("what was made when the app was called Vitrine still holds", async t => {
   const { data } = await import("../src/where.mjs"), was = { ...process.env }; t.after(() => { for (const k of ["APPDATA", "LUME_DATA"]) if (was[k] === undefined) delete process.env[k]; else process.env[k] = was[k]; });
   delete process.env.LUME_DATA; process.env.APPDATA = root; assert.equal(data(), path.join(root, "lume")); fs.mkdirSync(path.join(root, "vitrine")); assert.equal(data(), path.join(root, "vitrine"));
 });
+test("the agent sends a notice, and knows when the person turned them off", async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "lume-")); t.after(() => fs.rmSync(root, { recursive: true, force: true })); const env = { ...process.env, LUME_HOME: path.join(root, "vault"), LUME_DATA: path.join(root, "data") };
+  const run = (...a) => spawnSync(process.execPath, [cli, ...a], { cwd: root, env, encoding: "utf8" }); assert.match(run("notify", "Preciso de você", "--project", "p").stdout, /The person is told, for p/); assert.match(run("notify", "a", "b", "--project", "p").stderr, /words with spaces in quotes/); assert.match(run("notify", "--project", "p").stderr, /say something/);
+  fs.mkdirSync(env.LUME_DATA); fs.writeFileSync(path.join(env.LUME_DATA, "avisar.json"), '{"on":false}'); assert.match(run("notify", "Acabei", "--project", "p").stdout, /turned the notices off/); assert.equal(fs.readFileSync(path.join(root, "vault", "p", ".avisos.jsonl"), "utf8").trim().split("\n").length, 2);
+});

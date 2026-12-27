@@ -18,13 +18,16 @@ async function drawMain(d) {
   main = d; book = books.get(key);
   if (!book) { built = ""; home.className = ""; fill(home, el("div", { className: "empty" }, sign("Esta página não abre"), el("p", {}, "O arquivo main.json desta versão não está inteiro. Peça ao agente para entregar a página principal de novo."))); letterAll(); return; }
   if (![START, DECISIONS].includes(chapter) && !book.chapters.some(c => c.id === chapter)) chapter = START;
-  if (built === `${key}/${chapter}` && $("#chapter")) { for (const e of document.querySelectorAll("[data-live]")) e.refresh(); if ($("#chapter").scrollTop !== scrolled) $("#chapter").scrollTop = scrolled; return; }
+  if (built === `${key}/${chapter}` && $("#chapter")) { for (const e of document.querySelectorAll("[data-live]")) e.refresh(); if ($("#chapter").scrollTop !== scrolled) $("#chapter").scrollTop = scrolled; visit(); return; }
   const c = book.chapters.find(c => c.id === chapter), body = el("div", { id: "chapter", tabIndex: -1, onscroll: () => { if (!at) scrolled = $("#chapter").scrollTop; } }, ...(c ? chapterOf(c) : chapter === DECISIONS ? decisions() : front()));
   // the pictures first, so the page does not grow under the eyes; a slow one does not hold it for long
   await Promise.race([Promise.all([...body.querySelectorAll("img:not([loading])")].map(i => i.decode().catch(() => {}))), new Promise(y => setTimeout(y, 700))]); if (mine !== building) return;
-  const stay = built.startsWith(`${keyOf(d)}/`) && built.endsWith(`/${chapter}`) ? scrolled : 0; built = `${key}/${chapter}`; home.className = "main"; fill(home, rails(), body); scrolled = body.scrollTop = stay; letterAll(); look(body);
+  const stay = built.startsWith(`${keyOf(d)}/`) && built.endsWith(`/${chapter}`) ? scrolled : 0; built = `${key}/${chapter}`; home.className = "main"; fill(home, rails(), body); scrolled = body.scrollTop = stay; letterAll(); look(body); visit();
   const picture = c ? firstPicture(c) : book.cover || book.chapters.map(firstPicture).find(Boolean), here = built; if (picture && !/\.svg$/i.test(picture)) paintWith(fileOf(picture), () => built === here); else if (!picture) paint({ h: ownHue(d), c: .04 });
 }
+// The notice of a new version goes when the main page was in front of the person for a moment; its pieces keep their own marks.
+let visiting; function visit() { clearTimeout(visiting); if (main?.later && !past) visiting = setTimeout(() => { if (main?.later && !past && !at && built && document.hasFocus()) app.visited(ref(main)); }, 1200); }
+addEventListener("focus", visit);
 function leaveMain() { building++; built = ""; eyes?.disconnect(); eyes = null; $("#home").className = ""; }
 async function turn(id, piece) { chapter = id; scrolled = 0; faded.clear(); built = ""; await drawMain(mainNow()); if (piece) document.getElementById(`piece-${piece}`)?.scrollIntoView({ block: "start" }); }
 function stepChapter(step) { const l = [START, ...book.chapters.map(c => c.id), ...(book.decisions.length ? [DECISIONS] : [])], next = l[l.indexOf(chapter) + step]; if (next !== undefined) turn(next); }

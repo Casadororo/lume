@@ -2,6 +2,7 @@
 //   <project>/<delivery>/v<n>/                    the page of version n, whole, as it was delivered
 //   <project>/<delivery>/v<n>/.entrega.json       its title and text, and { path: sha256 }
 //   <project>/main/v<n>/                          the main page of the project: main.json (see book.mjs) with its pictures and pages
+//   <project>/.avisos.jsonl                      what the agent said with `lume notify`, one line each
 //   <project>/comentarios.md                      what the person said, to read
 //   <project>/.comentarios/                       the same, one line each, with the pictures and what the agent has read
 //   .lume/                                        what was seen, and the pictures the app took for the list (.vitrine in a folder of before)
@@ -109,7 +110,7 @@ export class Store {
   }
 
   // from: a folder, one page, or nothing when there is only something to run. main: the folder is the main page of the project.
-  deliver({ project, id, title, text = "", from, open, cover, run, weight = 0, main = false, now = new Date() }) {
+  deliver({ project, id, title, text = "", from, open, cover, run, weight = 0, main = false, quiet = false, now = new Date() }) {
     named(project, "project"); let book;
     if (main) {
       if (!from || !fs.statSync(from, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`give the folder that holds ${FILE}`);
@@ -141,13 +142,13 @@ export class Store {
     try {
       for (const [r, f] of files) { const bytes = fs.readFileSync(f), hash = hashOf(bytes); meta.files[r] = hash; Store.place(bytes, hash, path.join(part, r), at); }
       const last = this.versions(project, id).at(-1), before = last && this.version(project, id, last);
-      if (before) { const { at: _a, n: _n, ...rest } = before; if (JSON.stringify(rest) === JSON.stringify(meta)) return { project, id, n: last, same: true }; }
+      if (before) { const { at: _a, n: _n, quiet: _q, ...rest } = before; if (JSON.stringify(rest) === JSON.stringify(meta)) return { project, id, n: last, same: true }; }
       if (covered) fs.writeFileSync(path.join(part, `.capa.${meta.cover.type}`), covered);
       fs.mkdirSync(path.join(this.root, project, id), { recursive: true });
       for (let n = (last || 0) + 1, tries = 0; ; ) {
         // a folder never replaces one that is there: of two deliveries at once, the second takes the next number
         if (fs.existsSync(this.dir(project, id, n))) { n++; continue; }
-        fs.writeFileSync(path.join(part, ".entrega.json"), JSON.stringify({ n, at: now.toISOString(), ...meta }, null, 1));
+        fs.writeFileSync(path.join(part, ".entrega.json"), JSON.stringify({ n, at: now.toISOString(), ...(quiet && { quiet: true }), ...meta }, null, 1));
         try { fs.renameSync(part, this.dir(project, id, n)); return { project, id, n, same: false }; }
         catch (e) { if (fs.existsSync(this.dir(project, id, n))) continue; if (++tries > 20) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); } // an antivirus may hold a new file for a moment
       }
@@ -161,6 +162,21 @@ export class Store {
       out.push({ project, id, ...v, versions: all.map(({ n, at, title }) => ({ n, at, title })) });
     }
     return out.sort((a, b) => b.at.localeCompare(a.at));
+  }
+
+  projects() { return dirs(this.root); }
+
+  // ---- what the agent says, beside what it delivers ----
+  notes(project) {
+    named(project, "project");
+    try { return fs.readFileSync(path.join(this.root, project, ".avisos.jsonl"), "utf8").split("\n").filter(Boolean).map(l => { try { const m = JSON.parse(l); return { ...m, at: String(m.at), text: String(m.text) }; } catch { return { at: "", text: "" }; } }); } catch { return []; }
+  }
+  note(project, text, id) {
+    named(project, "project"); text = String(text || "").trim(); if (!text) throw new Error("say something: lume notify \"...\"");
+    if (text.length > 300) throw new Error(`that is ${text.length} characters, and a notice has room for 300. Deliver a page for the rest`);
+    if (id && !this.versions(project, named(id, "id")).length) throw new Error(`there is no delivery ${project}/${id}`);
+    const line = { id: randomUUID(), at: new Date().toISOString(), text, ...(id && { delivery: id }) };
+    fs.mkdirSync(path.join(this.root, project), { recursive: true }); fs.appendFileSync(path.join(this.root, project, ".avisos.jsonl"), JSON.stringify(line) + "\n"); return line;
   }
 
   // ---- what the person says ----

@@ -60,3 +60,13 @@ test("an answer to a question counts once, also when it changes, and says its na
   const say = (kind, o) => s.say("p", { kind, delivery: "main", version: 1, ...o }); say("choice", { key: "cor", value: { pick: "a", name: "Azul" }, text: "" }); say("choice", { key: "cor", value: { pick: "b", name: "Verde" }, text: "mais vivo" }); say("comment", { piece: "hud", text: "bom" });
   const l = s.take("p"), w = s.words("p", l); assert.equal(l.length, 2); assert.match(w, /answered "Qual cor\?" \(question cor\): Verde \(option b\)\n    mais vivo/); assert.match(w, /comment on "O HUD" \(piece hud\): bom/); assert.match(fs.readFileSync(path.join(s.root, "p", "comentarios.md"), "utf8"), /Resposta a “Qual cor\?”: Verde\. mais vivo/);
 });
+test("what is new is counted until it was seen: a page, a main page, the words of the agent", async t => {
+  const { notices, wording } = await import("../src/notices.mjs"), s = new Store(tmp(t)), seen = {}, d = page(tmp(t), { "index.html": "x" }), unread = () => notices(s, seen).filter(x => x.unread).map(x => `${x.key} ${x.n}`).sort();
+  s.deliver({ project: "p", id: "a", title: "A", text: "olhe a porta", from: d }); assert.deepEqual(unread(), ["p/a 1"]); assert.deepEqual(wording(notices(s, seen)), { title: "A", text: "olhe a porta", from: "p, entrega nova" });
+  seen["p/a"] = 1; assert.deepEqual(unread(), []); page(d, { "index.html": "y" }); s.deliver({ project: "p", id: "a", title: "A", from: d, quiet: true }); assert.deepEqual(unread(), ["p/a 2"]); assert.equal(notices(s, seen)[0].quiet, true);
+  assert.equal(s.deliver({ project: "p", id: "a", title: "A", from: d }).same, true, "quiet is not part of what it is"); s.deliver({ project: "p", from: mainOf(tmp(t), bookOf()), main: true });
+  s.note("p", "Preciso de você", "a"); s.note("q", "Acabei"); assert.deepEqual(unread(), ["p# 1", "p/a 2", "p/main 1", "q# 1"]); seen.words = { p: 1 }; assert.deepEqual(unread(), ["p/a 2", "p/main 1", "q# 1"]);
+  const l = notices(s, seen), of = k => l.filter(x => x.key === k); assert.deepEqual(wording(of("q#")), { title: "Recado de q", text: "Acabei", from: "" }); assert.equal(of("p#")[0].id, "a");
+  assert.equal(wording(of("p/main"), { pieces: 2, questions: 1 }).text, "2 peças mudaram e 1 pergunta espera você."); assert.equal(wording(of("p/main"), {}).text, "Um jogo"); assert.equal(wording([...of("p#"), ...of("q#")]).title, "2 novidades em p, q");
+  assert.throws(() => s.note("p", " "), /say something/); assert.throws(() => s.note("p", "x".repeat(301)), /301 characters/); assert.throws(() => s.note("p", "x", "none"), /no delivery p\/none/); assert.equal(s.list().some(x => x.project === "q"), false);
+});
