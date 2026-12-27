@@ -93,7 +93,9 @@ function lacking(d, lines) {
   const given = new Map(lines.filter(l => l.kind === "answer" && l.delivery === d.id && l.version <= d.n).map(l => [l.key, l.value])); for (const [k, x] of Object.entries(drafts[placeOf(d)]?.given || {})) given.set(k, x.value);
   return Store.unanswered({ some: a.some, keys }, [...given].filter(([, v]) => v !== null).map(([k]) => k));
 }
-const listed = () => { const talk = new Map(), lines = p => talk.get(p) || talk.set(p, store.feedback(p)).get(p); return store.list().map(d => (d.main ? { ...d, ...news(d), later: (seen[keyOf(d)] || 0) < d.n } : { ...d, waits: Object.keys(drafts[placeOf(d)]?.given || {}).length, isNew: (seen[`${d.project}/${d.id}`] || 0) < d.n, first: !seen[`${d.project}/${d.id}`], lacks: lacking(d, lines(d.project)), passed: seen.passed?.[keyOf(d)] === d.n, drawn: fs.existsSync(drawing(d)) })); };
+// Marked as seen by the person, and with which choices still not saved.
+const held = d => JSON.stringify(drafts[placeOf(d)]?.given || {}), passed = d => { const p = seen.passed?.[keyOf(d)], is = (p?.n ?? p) === d.n; return { passed: is, left: is && p.given === held(d) }; };
+const listed = () => { const talk = new Map(), lines = p => talk.get(p) || talk.set(p, store.feedback(p)).get(p); return store.list().map(d => (d.main ? { ...d, ...news(d), later: (seen[keyOf(d)] || 0) < d.n } : { ...d, waits: Object.keys(drafts[placeOf(d)]?.given || {}).length, isNew: (seen[`${d.project}/${d.id}`] || 0) < d.n, first: !seen[`${d.project}/${d.id}`], lacks: lacking(d, lines(d.project)), ...passed(d), drawn: fs.existsSync(drawing(d)) })); };
 // What is new in a main page, piece by piece. The first time all of it is, so nothing is marked.
 function news(d) {
   const b = store.book(d.project, d.id, d.n), was = seen.main?.[`${d.project}/${d.id}`]; if (!b) return { broken: true, marks: {}, questions: [] };
@@ -256,7 +258,7 @@ ask("reveal", async () => { const mine = view; await ready; if (mine && view ===
 ask("back", () => { if (view?.webContents.navigationHistory.canGoBack()) view.webContents.navigationHistory.goBack(); });
 ask("again", () => view?.webContents.reload());
 ask("place", r => { frame = r; laid(); if (view) view.setBorderRadius(r.round ? 6 : 0); if (view) view.setBounds({ x: Math.round(r.x), y: Math.round(r.y), width: Math.max(0, Math.round(r.width)), height: Math.max(0, Math.round(r.height)) }); });
-ask("pass", (d, on) => { known(d); seen.passed ||= {}; if (on) seen.passed[keyOf(d)] = d.n; else delete seen.passed[keyOf(d)]; remember(); tell("changed"); });
+ask("pass", (d, on) => { known(d); seen.passed ||= {}; if (on) seen.passed[keyOf(d)] = { n: d.n, given: held(d) }; else delete seen.passed[keyOf(d)]; remember(); tell("changed"); });
 ask("seen-all", l => { for (const d of l) { known(d); seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); } remember(); tell("changed"); });
 ask("run", async d => { const v = store.version(known(d).project, d.id, d.n); if (!v?.run) return "Esta entrega não tem o que executar."; seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); remember(); return QUIET ? "" : shell.openPath(v.run); });
 ask("pick", on => { picked = null; view?.webContents.send("pick", !!on); if (on) view?.webContents.focus(); });

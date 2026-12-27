@@ -107,8 +107,10 @@ const welcome = () => el("div", { className: "empty" }, sign("Onde ficam as entr
 const plate = d => { const src = srcOf(d); if (src) return el("img", { src, alt: "" }); const b = el("span", { className: "blank" }, d.title); b.style.setProperty("--own", ownHue(d)); return b; };
 const waits = d => (d.waits === 1 ? "1 escolha por salvar" : `${d.waits} escolhas por salvar`);
 // Seen, and yet something in it waits for the person: a question without an answer, or a choice that was not saved.
-const owes = d => !d.main && !d.isNew && !!(d.waits || (d.lacks && !d.passed)), calls = d => d.isNew || owes(d);
+// It leaves the ones that wait when the person marks it as seen, until there is a new version of it or a new choice in it that was not saved.
+const owes = d => !d.main && !d.isNew && !!((d.waits && !d.left) || (d.lacks && !d.passed)), calls = d => d.isNew || owes(d);
 const due = d => [d.waits ? waits(d) : "", d.lacks && !(d.passed && !d.isNew) ? (d.lacks === 1 ? "falta 1 resposta" : `faltam ${d.lacks} respostas`) : ""].filter(Boolean).join(", ");
+const done = (d, then) => el("button", { className: "bare done", title: "Sai das que esperam a sua resposta, sem responder", "aria-label": `Marcar como visto: ${d.title}`, onclick: async () => { clearTimeout(resting); await app.pass({ project: d.project, id: d.id, n: d.n }, true); await then?.(); } }, "Marcar como visto");
 const begin = (d, from) => (d.open ? enter(d, d.n, from) : run(d));
 const fromOf = d => `${project || new Set(all.map(x => x.project)).size < 2 ? "" : `${d.project}, `}${when(d.at)}${d.n > 1 ? `, versão ${d.n}` : ""}`;
 
@@ -118,7 +120,7 @@ function hero(d) {
   return [el("button", { className: "glass", onclick: () => begin(d, picture), "aria-label": `${d.open ? "Abrir" : "Executar"} ${d.title}` }, picture),
     el("div", { className: "label" }, el("div", { className: "from" }, d.isNew ? el("span", { className: "tag" }, d.first ? "Nova" : "Mudou") : null, el("span", {}, fromOf(d)), due(d) ? el("b", {}, due(d)) : null), sign(d.title), d.text ? el("p", {}, d.text) : null,
       el("div", { className: "row" }, d.open ? el("button", { className: "act", onclick: () => begin(d, picture) }, "Abrir") : null, d.run ? el("button", { className: d.open ? null : "act", onclick: () => run(d), title: d.run }, "Executar") : null, said ? el("button", { className: "bare", onclick: () => copy(d.project) }, said === 1 ? "Copiar 1 comentário" : `Copiar ${said} comentários`) : null,
-        !d.isNew && d.lacks ? el("button", { className: "bare", title: d.passed ? "A página volta para as que esperam a sua resposta" : "A página vai para as já vistas", onclick: () => app.pass({ project: d.project, id: d.id, n: d.n }, !d.passed) }, d.passed ? "Quero responder" : "Não vou responder") : null))];
+        owes(d) ? done(d) : d.passed && d.lacks ? el("button", { className: "bare", title: "A página volta para as que esperam a sua resposta", onclick: () => app.pass({ project: d.project, id: d.id, n: d.n }, false) }, "Quero responder") : null))];
 }
 let resting; const rest = d => { clearTimeout(resting); resting = setTimeout(() => put(d), 160); };
 function put(d) {
@@ -129,7 +131,7 @@ function put(d) {
 function piece(d) {
   const picture = plate(d), e = el("article", { className: "piece", "aria-current": keyOf(d) === shown ? "true" : null, onpointerenter: () => rest(d), onpointerleave: () => clearTimeout(resting) },
     el("button", { className: "pic", onclick: () => { clearTimeout(resting); begin(d, picture); }, onfocus: e => { if (e.target.matches(":focus-visible")) put(d); }, "aria-label": `${d.open ? "Abrir" : "Executar"} ${d.title}` }, picture),
-    el("h3", { title: d.title }, d.title), el("div", { className: "from" }, d.isNew ? el("b", {}, d.first ? "Nova, " : "Mudou, ") : null, fromOf(d), due(d) ? el("b", {}, `, ${due(d)}`) : null));
+    el("h3", { title: d.title }, d.title), el("div", { className: "from" }, d.isNew ? el("b", {}, d.first ? "Nova, " : "Mudou, ") : null, fromOf(d), due(d) ? el("b", {}, `, ${due(d)}`) : null), owes(d) ? done(d) : null);
   e.dataset.key = keyOf(d); return e;
 }
 
@@ -187,7 +189,7 @@ function bar() {
     el("h2", { title: d.main ? d.title : d.text }, at.name || d.versions.find(v => v.n === at.n)?.title || d.title),
     d.versions.length > 1 && !d.main ? el("select", { "aria-label": "Versão", onchange: e => enter(d, +e.target.value) }, ...[...d.versions].reverse().map(v => el("option", { value: v.n, selected: v.n === at.n }, `Versão ${v.n}${v.n === last ? " (atual)" : ""}, ${when(v.at)}`))) : null,
     page.back ? tool("back", "Voltar à página anterior", () => app.back()) : null, tool("again", "Recarregar a página", () => { $("#stage").replaceChildren(); place(); app.again(); }), tool("folder", "Abrir a pasta desta versão", () => app.show(at)),
-    d.run && at.n === last ? el("button", { className: "act", onclick: () => run(d) }, "Executar") : null,
+    d.run && at.n === last ? el("button", { className: "act", onclick: () => run(d) }, "Executar") : null, at.n === last && owes(d) ? done(d, leave) : null,
     el("button", { "aria-pressed": String(!wide), onclick: () => { wide = !wide; $("#room").classList.toggle("wide", wide); bar(); } }, wide ? "Mostrar comentários" : "Esconder comentários"));
 }
 

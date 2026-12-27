@@ -1,6 +1,6 @@
 {
   "name": "lume",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Where an agent delivers and a person looks: whole web pages, versions and comments",
   "private": true,
   "type": "module",
