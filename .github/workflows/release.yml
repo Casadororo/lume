@@ -1,8 +1,10 @@
 name: Release
 
 # A tag v* builds the installer, installs it on a clean Windows, checks that the installed app opens and
-# draws a page, and publishes it with its SHA-256. A PR that touches the packaging does all but publish.
+# draws a page, and publishes it with its SHA-256. A PR that touches the packaging does all but publish,
+# and so does a run by hand: a tag can not be moved, so what it will meet is tried before.
 on:
+  workflow_dispatch:
   push:
     tags: ["v*"]
   pull_request:
