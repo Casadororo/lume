@@ -104,7 +104,7 @@ function item(p) {
   const was = p.before.map((b, i) => el("button", { className: "was", title: b.name, "aria-label": b.name, onclick: () => put(i) }, b.picture ? el("img", { src: fileOf(b.picture), alt: "", loading: "lazy" }) : el("span", {}, b.name))), today = p.before.length ? el("button", { className: "was", title: "Agora", "aria-label": "Agora", onclick: () => put(-1) }, p.picture ? el("img", { src: fileOf(p.picture), alt: "" }) : el("span", {}, "Agora")) : null;
   // an older version takes the place of the picture and of the words, and says why it is not the one of now
   function put(i) {
-    const b = p.before[i], picture = b ? b.picture : p.picture; pic.hidden = !picture; if (picture) img.src = fileOf(picture); pic.classList.toggle("past", !!b); [today, ...was].forEach((e, j) => e?.setAttribute("aria-pressed", String(j === i + 1)));
+    const b = p.before[i], picture = b ? b.picture : p.picture; pic.hidden = !picture; if (picture) img.src = fileOf(picture); pic.classList.toggle("drawn", /\.svg$/i.test(img.src)); pic.classList.toggle("past", !!b); [today, ...was].forEach((e, j) => e?.setAttribute("aria-pressed", String(j === i + 1)));
     fill(words, ...(b ? [el("p", { className: "name" }, b.name), ...paras(b.text)] : paras(p.text)));
   }
   put(-1);

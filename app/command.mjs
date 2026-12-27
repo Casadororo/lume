@@ -9,13 +9,16 @@ export const scripts = (exe, cli, local) => {
   const cmd = `@echo off\r\nsetlocal\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${win(exe)}" "${win(cli)}" %*\r\n`, bash = `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec "${sh(exe)}" "${sh(cli)}" "$@"\n`;
   return { "lume.cmd": cmd, lume: bash, "vitrine.cmd": cmd, vitrine: bash };
 };
-// Beside lume.cmd stands lume.exe, which PowerShell and cmd take first (see assets/command.cs). `vitrine` is kept only where it was. A command of
-// the same name that is not of this app is left alone.
+// Beside lume.cmd stands lume.exe, which PowerShell and cmd take first (see assets/command.cs). `vitrine` is kept only where it was. Where one of
+// the three files of a name is not of this app, the name belongs to someone else, and all three are left alone.
+const MARK = Buffer.from("the file lume.cmd beside this one", "utf16le");
 export function writeCommand(local = process.env.LOCALAPPDATA, exe = process.execPath, own = path.dirname(fileURLToPath(import.meta.url))) {
   if (process.platform !== "win32" || !local) return;
-  const dir = path.join(local, "Microsoft", "WindowsApps"), read = f => { try { return fs.readFileSync(path.join(dir, f)); } catch { return null; } }, put = (f, bytes) => { if (!read(f)?.equals(bytes)) fs.writeFileSync(path.join(dir, f), bytes); }, launcher = path.join(own, "lume.exe");
-  for (const [name, text] of Object.entries(scripts(exe, path.join(own, "..", "src", "cli.mjs"), local))) try {
-    const was = read(name); if (was ? !was.includes("ELECTRON_RUN_AS_NODE") : name.startsWith("vitrine") || (name.endsWith(".cmd") && read(name.replace(".cmd", ".exe")))) continue;
-    put(name, Buffer.from(text)); if (name.endsWith(".cmd") && fs.existsSync(launcher)) put(name.replace(".cmd", ".exe"), fs.readFileSync(launcher));
+  const dir = path.join(local, "Microsoft", "WindowsApps"), read = f => { try { return fs.readFileSync(path.join(dir, f)); } catch { return null; } }, put = (f, bytes) => { if (!read(f)?.equals(bytes)) fs.writeFileSync(path.join(dir, f), bytes); };
+  const all = scripts(exe, path.join(own, "..", "src", "cli.mjs"), local), launcher = path.join(own, "lume.exe");
+  for (const name of ["lume", "vitrine"]) try {
+    const texts = [`${name}.cmd`, name], was = texts.map(read), program = read(`${name}.exe`);
+    if (was.some(b => b && !b.includes("ELECTRON_RUN_AS_NODE")) || (program && !program.includes(MARK)) || (name === "vitrine" && !was.some(Boolean))) continue;
+    for (const f of texts) put(f, Buffer.from(all[f])); if (fs.existsSync(launcher)) put(`${name}.exe`, fs.readFileSync(launcher));
   } catch (e) { console.error("the command was not written:", e.message); }
 }

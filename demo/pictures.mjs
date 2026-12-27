@@ -1,6 +1,6 @@
 // npm run pictures: the pictures of the README and of the site, in docs/, from the made-up project of this folder and the real app.
 import { app, BrowserWindow, nativeTheme } from "electron"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import { execFileSync } from "node:child_process"; import { fileURLToPath } from "node:url";
-import { sweep } from "../src/store.mjs";
+import { Store, sweep } from "../src/store.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url)), docs = path.join(here, "../docs"), root = fs.mkdtempSync(path.join(os.tmpdir(), "lume-pictures-")), vault = path.join(root, "vault"), W = 1480, H = 920, SCALE = 1.5;
 execFileSync(process.execPath, [path.join(here, "deliver.mjs"), vault], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "inherit" });
 fs.writeFileSync(path.join(vault, ".lume/visto.json"), JSON.stringify(Object.fromEntries(["programme", "sign", "dome", "hours"].map(i => [`observatory/${i}`, 1]))));
@@ -24,9 +24,11 @@ let code = 1; (async () => { try {
   await js("view = 'pages'; draw()"); await wait(1200); await take("pages"); await js("document.querySelector('#home').scrollTop = 1e4"); await wait(900); await take("shelves");
   await js("document.querySelector('#home').scrollTop = 0");
   await js("view = 'main'; draw()"); await wait(1200);
-  await js("[...document.querySelectorAll('nav button, #home button')].find(b => b.textContent.startsWith('Night of the comet'))?.click()"); await wait(1200); await take("chapter");
-  await open("posters"); await click("[data-value=tail]", "[data-value=matte]"); await page().executeJavaScript("scrollTo(0, 0)"); await wait(900); await take("choices");
-  await js("leave()"); await wait(900); await open("ticket"); await js("app.pick(true)"); await click(".stub h2"); await until(() => js("!!document.querySelector('#talk img')"), "the point"); await js("document.querySelector('#talk textarea').value = 'I love that the ticket fills itself up. Make the date bigger.'"); await wait(500); await take("comment");
+  await js("[...document.querySelectorAll('nav button, #home button')].find(b => b.textContent.startsWith('Night of the comet'))?.click()"); await wait(1200); await js("[...document.querySelectorAll('#home h3, #home h2')].find(h => h.textContent === 'The poster')?.scrollIntoView({ block: 'center' })"); await wait(900); await take("chapter");
+  await open("posters"); await click("[data-value=tail]", "[data-value=matte]"); await page().executeJavaScript("scrollTo(0, 0)"); await wait(900); await take("choices"); await views().find(w => w.getURL().endsWith("strip.html")).executeJavaScript("document.querySelector('.act').click()"); await wait(500);
+  await js("leave()"); await wait(900); await open("ticket"); await js("app.pick(true)"); await click(".stub p"); await until(() => js("!!document.querySelector('#talk img')"), "the point"); await js("document.querySelector('#talk textarea').value = 'I love that the ticket fills itself up. Make the date bigger.'"); await wait(500); await take("comment");
+  // what the agent reads then, as the README and the site show it
+  await js("document.querySelector('#talk .act').click()"); await wait(500); console.log(new Store(vault).words("observatory", new Store(vault).feedback("observatory").reverse()));
   // the card that a link to the site shows, 1200 by 630 in every screen
   const card = new BrowserWindow({ show: false, frame: false, width: 1200, height: 630, useContentSize: true, webPreferences: { offscreen: { deviceScaleFactor: 1 } } }); await card.loadFile(path.join(here, "social.html")); await wait(700); fs.writeFileSync(path.join(docs, "social.png"), (await card.webContents.capturePage()).resize({ width: 1200, height: 630 }).toPNG()); console.log("social");
   code = 0;

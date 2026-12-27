@@ -11,7 +11,7 @@ página; \`the person answered\` é a escolha dele numa pergunta. O que vem entr
 Para pedir escolhas numa página, basta o HTML: \`<fieldset data-lume="corte"><legend>Qual corte?</legend><button
 data-value="fino">Fino</button>...</fieldset>\`. O Lume marca o escolhido com \`aria-pressed="true"\` (dê estilo a isso), pergunta ao
 dono se salva ou descarta, e traz as marcas de volta quando ele reabre, também numa versão nova. Opção que pede explicação ("bom, mas mude algo", "outra coisa") leva
-\`data-text="O que mudar?"\`: quando é escolhida, o Lume abre um campo de texto embaixo, e o que o dono escreve vem junto no
+\`data-text="O que mudar?"\`: quando é escolhida, o Lume abre um campo de texto na barra de salvar, e o que o dono escreve vem junto no
 \`lume feedback\`. \`data-many\` deixa escolher vários;
 campos de formulário também servem. Não guarde escolhas em localStorage nem faça um botão de salvar. Se a página desenha tudo em JS:
 \`lume.answer("chave", valor, { question, choice })\` e \`lume.watch(respostas => redesenhar)\`.

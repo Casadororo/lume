@@ -1,7 +1,7 @@
 // Runs beside the page of a delivery. The page gets lume.answer(key, value), lume.answers() and lume.watch(f), and the marks of whatever
 // carries data-lume. An answer waits in the app, marked in the page, until the person saves it or puts it back.
 const { contextBridge, ipcRenderer, webFrame } = require("electron");
-let { answers = {}, texts = {} } = ipcRenderer.sendSync("answers") || {}, last = null, pressed = -1e9; const watchers = [];
+let { answers = {} } = ipcRenderer.sendSync("answers") || {}, last = null; const watchers = [];
 
 const clean = (s, n = 160) => String(s || "").trim().replace(/\s+/g, " ").slice(0, n);
 const near = el => { for (let e = el, i = 0; e && i < 4; e = e.parentElement, i++) { const t = clean(e.getAttribute?.("aria-label") || e.getAttribute?.("alt") || e.innerText, 120); if (t) return t; } return ""; };
@@ -29,35 +29,18 @@ function spot(key, value) {
 }
 const named = (key, value) => { const s = spot(key, value); return s && { question: questionOf(s.b || s.g.querySelector("button,input,select,textarea,[data-value]") || s.g), choice: s.b ? choiceOf(s.b) : "" }; };
 
-// ---- a choice that asks for words: "good, but change something". While it is the chosen one, a field to write in stands under it. ----
+// ---- a choice that asks for words: "good, but change something". The app then has a field for them in its strip. It does not
+// stand in the page, because a page can write in whatever stands in it, and what is written there is told to the agent as the words of the person.
 // The page says so with data-text on the choice (what it holds is the hint in the field). In a page that does not, the words of the choice tell.
 const ASKS = /\b(i(['’]ll| will)? (write|say|explain|tell)|write (it|why|what|below)|something (else|different)|(change|fix) something|but (change|fix)|(eu )?(escrevo|escrever|explico|explicar)|outra coisa|algo diferente|(mudar?|mude|ajustar?|trocar?) (algo|alguma coisa|uma coisa)|mas (mud|ajust|troc)[a-z]+)\b|^(other|outr[oa])\W*$/i;
-const OWN = "textarea,input[type=text],input:not([type]),[contenteditable]", fields = new Map(), typed = new Map(); let sheet;
-const slotOf = (key, v) => `${key}\n${v}`, learn = () => { typed.clear(); for (const [k, t] of Object.entries(texts)) for (const v of [answers[k]].flat()) typed.set(slotOf(k, v), t); for (const f of fields.values()) f.slot = null; };
+const OWN = "textarea,input[type=text],input:not([type]),[contenteditable]";
 function asks(key, value) {
   for (const v of [value].flat()) {
-    const s = plain(v) && spot(key, v); if (!s?.b) continue; const own = s.b.closest("[data-text]"); if (own && s.g.contains(own)) return { ...s, v, hint: clean(own.dataset.text) };
-    if (ASKS.test(choiceOf(s.b)) && !s.g.querySelector(OWN) && !s.g.nextElementSibling?.matches(OWN)) return { ...s, v, hint: "" };
+    const s = plain(v) && spot(key, v); if (!s?.b) continue; const own = s.b.closest("[data-text]"); if (own && s.g.contains(own)) return { v, hint: clean(own.dataset.text) };
+    if (ASKS.test(choiceOf(s.b)) && !s.g.querySelector(OWN) && !s.g.nextElementSibling?.matches(OWN)) return { v, hint: "" };
   }
   return null;
 }
-function make(key) {
-  if (!sheet) { sheet = new CSSStyleSheet(); sheet.replaceSync("textarea { all: unset; display: block; box-sizing: border-box; width: 100%; min-height: 76px; max-height: 320px; padding: 11px 13px; border: 1.5px solid; border-radius: 4px; font: inherit; line-height: 1.45; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; cursor: text; field-sizing: content; } textarea::placeholder { color: inherit; opacity: .62; } textarea:focus { outline: 2px solid; outline-offset: 1px; }"); }
-  const host = document.createElement("lume-text"), root = host.attachShadow({ mode: "closed" }), area = document.createElement("textarea"), f = { host, area, slot: null }; root.adoptedStyleSheets = [sheet]; root.append(area); area.maxLength = 4000;
-  host.style.cssText = "display:block;grid-column:1/-1;width:100%;margin:10px 0 0;font-weight:400;font-size:max(16px,1em);scroll-margin:24px 0 120px";
-  area.addEventListener("input", e => { if (!e.isTrusted) return; typed.set(f.slot, area.value); ipcRenderer.send("text", key, area.value); });
-  for (const t of ["keydown", "keyup", "keypress", "input", "click", "pointerdown", "mousedown", "paste"]) host.addEventListener(t, e => e.stopPropagation()); // the page has keys of its own
-  fields.set(key, f); return f;
-}
-// Puts the field where it belongs, or takes it away. Gives what is written in it.
-function field(key, focus) {
-  const v = answers[key], a = v == null ? null : asks(key, v); let f = fields.get(key); if (!a) { f?.host.remove(); return ""; } f ||= make(key);
-  if (f.slot !== slotOf(key, a.v)) { f.slot = slotOf(key, a.v); f.area.value = typed.get(f.slot) || ""; }
-  f.area.placeholder = a.hint || "Escreva aqui o que você quer"; f.area.setAttribute("aria-label", f.area.placeholder);
-  const inside = !a.g.matches("input,select,textarea") && /^(block|flow-root|grid)$/.test(getComputedStyle(a.g).display); if (inside ? f.host.parentElement !== a.g : f.host.previousElementSibling !== a.g) if (inside) a.g.append(f.host); else a.g.after(f.host);
-  if (focus) { f.area.focus(); f.host.scrollIntoView({ block: "nearest" }); } return f.area.value.trim();
-}
-
 // A page that does not show again what was chosen in it: the app does, with a line around the choice, until the page marks it by itself.
 function outline(key) {
   const g = document.querySelector(`[data-lume="${CSS.escape(key)}"]`) ? null : spot(key, answers[key]); if (!g) return; for (const e of g.g.querySelectorAll("[data-lume-on]")) e.removeAttribute("data-lume-on");
@@ -66,12 +49,12 @@ function outline(key) {
 }
 // The questions that stand in the page, for the app to know which of them wait for an answer.
 let told = ""; const tellAsks = () => { const l = [...document.querySelectorAll("[data-lume],[data-key]")].filter(g => g.dataset.lume || g.querySelectorAll("button,input,[data-value],[data-v]").length > 1).map(g => g.dataset.lume || g.dataset.key), s = l.join("\n"); if (l.length && s !== told) { told = s; ipcRenderer.send("asks", [...new Set(l)]); } };
-const dress = () => { for (const key of Object.keys(answers)) { outline(key); field(key); } };
+const dress = () => { for (const key of Object.keys(answers)) outline(key); };
 
 // A page may keep its choices in localStorage by itself. What stood there before the click is kept with the answer, so it can be put back.
 const kept = () => { try { if (localStorage.length > 200) return null; const all = { ...localStorage }; return Object.values(all).reduce((n, v) => n + v.length, 0) > 2e5 ? null : all; } catch { return null; } };
 const changed = before => { const now = before && kept(), was = {}; if (now) for (const k of new Set([...Object.keys(before), ...Object.keys(now)])) if (before[k] !== now[k]) was[k] = before[k] ?? null; return was; };
-const touch = e => { if (e.type !== "keydown" || /^(Enter| |Arrow.*)$/.test(e.key)) last = { el: e.target, at: performance.now(), before: kept() }; if (e.type === "pointerdown") pressed = performance.now(); };
+const touch = e => { if (e.type !== "keydown" || /^(Enter| |Arrow.*)$/.test(e.key)) last = { el: e.target, at: performance.now(), before: kept() }; };
 for (const type of ["pointerdown", "keydown", "focusin"]) addEventListener(type, touch, true);
 addEventListener("click", e => { if (!last || performance.now() - last.at > 1000) touch(e); else last = { ...last, el: e.target, at: performance.now(), given: 0 }; }, true);
 addEventListener("change", e => { last = { before: null, ...last, el: e.target, at: performance.now(), given: 0 }; }, true);
@@ -81,8 +64,8 @@ function answer(key, value, words) {
   if (by) by.given = (by.given || 0) + 1;
   setTimeout(() => { // when the page has done its own part too
     // one click that gives many answers ("take all") says nothing about each of them, but the page may have a name for the key
-    const known = named(key, value), el = by?.given === 1 ? by.el : null; outline(key); const text = field(key, el && performance.now() - pressed < 1000);
-    ipcRenderer.send("answer", key, value, { question: clean(words?.question) || known?.question || (el ? questionOf(el) : ""), choice: clean(words?.choice) || (plain(value) && (known?.choice || (el ? choiceOf(el) : ""))) || "", text }, changed(by?.before));
+    const known = named(key, value), el = by?.given === 1 ? by.el : null; outline(key);
+    ipcRenderer.send("answer", key, value, { question: clean(words?.question) || known?.question || (el ? questionOf(el) : ""), choice: clean(words?.choice) || (plain(value) && (known?.choice || (el ? choiceOf(el) : ""))) || "", asks: value == null ? null : asks(key, value) }, changed(by?.before));
   });
 }
 const api = { answer, answers: () => answers, watch: f => { watchers.push(f); f(answers); } };
@@ -116,16 +99,16 @@ addEventListener("change", e => {
 // weaker than any rule of the page, so a page that forgets to show what is chosen shows it all the same
 webFrame.insertCSS("[data-lume] [aria-pressed=true], [data-lume][aria-pressed=true], [data-lume-on] { outline: 3px solid currentColor; outline-offset: 2px; }", { cssOrigin: "user" });
 addEventListener("DOMContentLoaded", () => {
-  markAll(); learn(); dress(); tellAsks(); let soon = 0, later = 0; new MutationObserver(l => {
-    if (!later && l.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && n.localName !== "lume-text"))) later = setTimeout(() => { later = 0; dress(); tellAsks(); }, 250);
+  markAll(); dress(); tellAsks(); let soon = 0, later = 0; new MutationObserver(l => {
+    if (!later && l.some(m => [...m.addedNodes].some(n => n.nodeType === 1))) later = setTimeout(() => { later = 0; dress(); tellAsks(); }, 250);
     if (!soon && l.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches("[data-lume]") || n.querySelector("[data-lume]") || n.closest("[data-lume]"))))) soon = requestAnimationFrame(() => { soon = 0; markAll(); });
   }).observe(document.documentElement, { childList: true, subtree: true });
 });
 addEventListener("load", () => setTimeout(dress));
 const renew = () => { markAll(); dress(); for (const f of watchers) try { f(answers); } catch { /* the page's own trouble */ } };
-ipcRenderer.on("answers", (_e, a) => { ({ answers, texts } = a); });
-ipcRenderer.on("discard", (_e, { answers: a, texts: t, was, keys }) => {
-  const had = Object.keys(answers); answers = a; texts = t; learn(); for (const k of had) if (!(k in answers)) field(k); for (const [k, v] of Object.entries(was)) try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* full, or not allowed */ }
+ipcRenderer.on("answers", (_e, a) => { ({ answers } = a); });
+ipcRenderer.on("discard", (_e, { answers: a, was, keys }) => {
+  answers = a; for (const [k, v] of Object.entries(was)) try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* full, or not allowed */ }
   // a page that marks its choices by itself, and does not listen, shows the ones of before when it opens again
   if (watchers.length || keys.every(k => document.querySelector(`[data-lume="${CSS.escape(k)}"]`))) renew(); else location.reload();
 });

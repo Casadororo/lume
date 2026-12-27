@@ -1,7 +1,8 @@
 # Lume: manual
 
 O agente entrega, você olha e comenta. Uma entrega é uma página web inteira (HTML, CSS, JS, 3D, som) ou um programa para
-abrir. A conversa continua no chat do Claude Code, e o app não precisa estar aberto: uma entrega o liga ao lado do relógio.
+abrir. A conversa continua no chat do Claude Code, e o app não precisa estar aberto: uma entrega o liga ao lado do relógio, a não ser que
+você tenha escolhido **Sair**.
 
 - **Desde a última vez que você olhou:** o que é novo ou mudou vem primeiro, grande, e a parede toma a cor dele. As setas ← e → passam para o próximo.
 - **Duas visões de cada projeto:** em **Páginas**, as entregas avulsas, para olhar uma vez. Em **Principal**, a página que fica e
@@ -12,8 +13,8 @@ abrir. A conversa continua no chat do Claude Code, e o app não precisa estar ab
   Windows; ele se desliga em **Avisos**. Fechar a janela não desliga o app: para isso, botão direito no ícone ao lado do relógio, **Sair**.
 - **Versões:** cada entrega é uma cópia congelada. As antigas continuam abrindo.
 - **Escolhas na página:** o que você escolhe fica marcado e uma barra no canto pergunta se salva ou descarta. O que falta salvar aparece
-  também ao lado, nos comentários. Só o que você salva vai para o agente, com a pergunta e a resposta escritas como estavam na página. Uma opção como “bom, mas mude algo” abre um campo
-  para você escrever o quê.
+  também ao lado, nos comentários. Só o que você salva vai para o agente, com a pergunta e a resposta escritas
+  como estavam na página. Uma opção como “bom, mas mude algo” abre, nessa mesma barra, um campo para você escrever o quê.
 - **Esperando a sua resposta:** página que você viu e tem pergunta sem resposta fica numa seção própria, com quantas faltam. Ela sai dali
   quando você responde tudo ou clica em “Marcar como visto”.
 - **Comentário no ponto:** clique num lugar da página e escreva. O agente recebe o texto, o lugar e a imagem. Na Principal, o
@@ -54,14 +55,14 @@ isso eles são somente leitura), mas uma cópia da pasta ou a nuvem guardam cada
 ## O que uma página pode fazer
 
 Cada versão roda isolada: sem acesso aos seus arquivos, ao app ou a outra entrega. Enquanto está aberta ela pode usar a internet, mas
-não este computador nem a rede em volta dele. Antes de você abrir, ela roda uma vez, escondida, só para tirar a foto da lista: sem
-rede, sem som e sem avisos. Link e download só com um clique seu. No que o agente lê, o que veio da página fica entre aspas, e só as
+não este computador nem a rede em volta dele (se o seu acesso à internet passa por um proxy com endereço local, ela fica sem internet). Antes de você abrir, ela roda uma vez, escondida, só para tirar a foto da lista: sem
+conexão, sem som e sem avisos. Link e download só com um clique ou uma tecla sua. O que você escreve fica fora da página, onde ela não alcança. No que o agente lê, o que veio da página fica entre aspas, e só as
 suas palavras ficam sem elas.
 
 O botão **Executar** abre um programa de verdade, sem isolamento. Na primeira vez de cada programa o Lume mostra o caminho inteiro e
 pergunta. O programa não é copiado: roda o que estiver naquele caminho na hora do clique.
 
-Uma vez por dia o Lume pergunta ao GitHub qual é a versão mais recente. Fora isso, não manda nada a ninguém.
+Ao abrir e uma vez por dia, o Lume pergunta ao GitHub qual é a versão mais recente. Fora isso, não manda nada a ninguém.
 
 ## Desenvolver
 

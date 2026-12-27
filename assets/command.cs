@@ -3,6 +3,9 @@
 // Which program to start stands in the .cmd of the same name beside it, which still works where this file was taken away.
 using System; using System.ComponentModel; using System.IO; using System.Reflection; using System.Runtime.InteropServices; using System.Text; using System.Text.RegularExpressions;
 
+// the uninstaller knows the file by this number (see installer.nsh)
+[assembly: AssemblyTitle("The lume command")] [assembly: AssemblyProduct("Lume")] [assembly: AssemblyFileVersion("7.6.85.77")]
+
 static class Command {
   [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Start { public int size; public string a, desktop, title; public int x, y, w, h, cw, ch, fill, flags; public short show, b; public IntPtr c, input, output, error; }
   [StructLayout(LayoutKind.Sequential)] struct Made { public IntPtr process, thread; public int id, tid; }

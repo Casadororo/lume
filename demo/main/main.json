@@ -13,7 +13,7 @@
     {
      "id": "poster",
      "title": "The poster",
-     "text": "The tail won: it is the one people saw from across the square.",
+     "text": "The tail is ahead: it is the one people saw from across the square.",
      "picture": "img/tail.svg",
      "delivery": "posters",
      "before": [

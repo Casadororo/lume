@@ -9,6 +9,7 @@ on:
       - "site/**"
       - "docs/*.webp"
       - "docs/*.png"
+      - "app/archivo*"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 

@@ -40,7 +40,7 @@ jobs:
       - run: npm run smoke
       - run: npm run guard
       - run: npm run dist
-      - name: Installed, it opens and draws a page; uninstalled, it leaves nothing
+      - name: Installed, it opens and draws a page; uninstalled, only the deliveries and the settings stay
         shell: pwsh
         run: ./test/installed.ps1 dist/Lume-Setup.exe
       - name: SHA-256

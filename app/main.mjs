@@ -10,7 +10,7 @@ import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { RULES } from "../src/agent.mjs";
 import { keyOf, notices } from "../src/notices.mjs";
-import { Store, chosen, isName } from "../src/store.mjs";
+import { Store, chosen, flat, isName } from "../src/store.mjs";
 import { choose, data, folder, prefs, setPrefs } from "../src/where.mjs";
 import { bell, boot } from "./bell.mjs";
 import { writeCommand } from "./command.mjs";
@@ -129,7 +129,10 @@ const heard = tag => { const v = /^v(\d+\.\d+\.\d+)$/.exec(tag)?.[1]; if (v && o
 const lookForNewer = async () => { try { const r = await net.fetch("https://api.github.com/repos/Casadororo/lume/releases/latest"); if (r.ok) heard((await r.json()).tag_name); } catch { /* no network, nothing to tell */ } };
 
 // Not the internet: this computer, the network around it, and names that only mean something there.
-const HOME = /^(?:(?:0|10|127|169\.254|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\..*|\[.*\]|[^.]+|.*\.(?:localhost|local|lan|internal|intranet|corp|home|home\.arpa))$/, near = u => HOME.test(new URL(u).hostname.replace(/\.$/, ""));
+const HOME = /^(?:(?:0|10|127|169\.254|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\..*|\[.*\]|[^.]+|.*\.(?:localhost|local|lan|internal|intranet|corp|home|home\.arpa))$/, near = u => { try { return HOME.test(new URL(u).hostname.replace(/\.+$/, "")); } catch { return true; } };
+// The same for what does not pass by a request, as a call between browsers does: these addresses are found nowhere, in the whole app.
+const span = (a, b, f) => Array.from({ length: b - a + 1 }, (_x, i) => f(a + i)), NOWHERE = ["0.*", "10.*", "127.*", "169.254.*", "192.168.*", ...span(16, 31, n => `172.${n}.*`), ...span(64, 127, n => `100.${n}.*`), "[*", "localhost", ...["localhost", "local", "lan", "internal", "intranet", "corp", "home", "home.arpa"].map(n => `*.${n}`)];
+app.commandLine.appendSwitch("host-resolver-rules", NOWHERE.map(n => `MAP ${n} ~NOTFOUND`).join(", "));
 
 // ---- choices made in a page ----
 // They wait here, on the disk too, until the person saves them or puts them back. { "project/id/version": { given: { key: { value, question, choice, text, page } },
@@ -138,52 +141,62 @@ const DRAFTS = () => path.join(store.own, "escolhas.json"), placeOf = d => `${d.
 const keep = () => { clearTimeout(keeping); const f = DRAFTS(), text = JSON.stringify(drafts); keeping = setTimeout(() => { fs.writeFileSync(`${f}.part`, text); fs.renameSync(`${f}.part`, f); }, 200); };
 const waiting = () => Object.entries((now && drafts[placeOf(now)]?.given) || {});
 const values = d => ({ ...Object.fromEntries([...store.answers(d.project, d.id, d.n)].map(([k, l]) => [k, l.value])), ...Object.fromEntries(Object.entries(drafts[placeOf(d)]?.given || {}).map(([k, x]) => [k, x.value])) });
-const standing = d => { const texts = Object.fromEntries([...store.answers(d.project, d.id, d.n)].filter(([, l]) => l.text).map(([k, l]) => [k, l.text])); for (const [k, x] of Object.entries(drafts[placeOf(d)]?.given || {})) if (x.text) texts[k] = x.text; else delete texts[k]; return { answers: values(d), texts }; };
-let settled = 0, newest = "", talking;
-function chose(key, value, said, was, byPerson = false) {
+const standing = d => ({ answers: values(d) });
+// A choice that asks for words has a field for them in the strip: asks is what the page said about it, its option (v) and the hint. What was typed for an option is remembered.
+let settled = 0, newest = "", writing = null, talking; const typed = new Map(), slotOf = (key, x) => JSON.stringify([placeOf(now), key, x.question, x.asks?.v]), told = () => { clearTimeout(talking); talking = setTimeout(() => tell("changed"), 120); };
+const label = (key, x) => { const q = flat(x.question || key); return `${q}${/[?!:.]$/.test(q) ? "" : ":"} ${flat(chosen(x))}`; }, same = (l, x) => l?.version === now.n && JSON.stringify(l.value) === JSON.stringify(x.value) && (l.text || "") === (x.text || "");
+function chose(key, x, was) {
   const k = placeOf(now), given = drafts[k]?.given || {}, before = JSON.stringify(given[key]); if (!before && Object.keys(given).length >= 300) return;
-  const mine = (drafts[k] ||= { given: {}, was: {} }), saved = store.answers(now.project, now.id, now.n).get(key); mine.was = { ...was, ...mine.was };
-  // the same as what is saved, or nothing where nothing was: there is nothing to save
-  if (saved ? saved.version === now.n && JSON.stringify(saved.value) === JSON.stringify(value) && (saved.text || "") === (said.text || "") : value === null) delete mine.given[key]; else mine.given[key] = { value, ...said };
+  const mine = (drafts[k] ||= { given: {}, was: {} }), saved = store.answers(now.project, now.id, now.n).get(key), all = { ...was, ...mine.was }; if (JSON.stringify(all).length < 1e6) mine.was = all;
+  if (x.asks) { const text = typed.get(slotOf(key, x)) ?? (saved && JSON.stringify(saved.value) === JSON.stringify(x.value) ? saved.text : ""); if (text) x.text = text; }
+  // the same as what is saved, or nothing where nothing was: there is nothing to save, unless the person comes back to write
+  const byHand = Date.now() - hand.at < 1500; if (saved ? same(saved, x) && !(x.asks && byHand) : x.value === null) delete mine.given[key]; else mine.given[key] = x;
   if (!Object.keys(mine.given).length) delete drafts[k]; keep(); const is = JSON.stringify(drafts[k]?.given[key]); if (is === before) return;
   // the strip says what was chosen last, and the comments all of it, so what is saved was seen. A button that has just come, or stands over other words now, takes no click yet
-  if (!byPerson) { settled = Date.now(); const q = said.question || key; newest = is ? `${q}${/[?!:.]$/.test(q) ? "" : ":"} ${chosen({ value, ...said })}` : ""; strip(); } else if (waiting().length !== shown) strip(); clearTimeout(talking); talking = setTimeout(() => tell("changed"), 120);
+  settled = Date.now(); newest = is ? label(key, x) : ""; if (is && x.asks) writing = key; strip("", !!is && !!x.asks && byHand); told();
 }
+// What the person types in the strip.
+function write(key, t) { const x = now && drafts[placeOf(now)]?.given[key]; if (!x?.asks) return; const text = prose(t); typed.set(slotOf(key, x), text); if (text) x.text = text; else delete x.text; keep(); told(); }
 function save() {
-  const l = waiting(); if (!l.length) return; const d = now;
-  try { store.say(d.project, ...l.map(([key, x]) => ({ kind: "answer", delivery: d.id, version: d.n, key, ...x }))); } catch (e) { console.error(e); strip("failed"); return; }
+  if (Date.now() - settled < 450 || !waiting().length) return; const d = now, had = store.answers(d.project, d.id, d.n), l = waiting().filter(([key, x]) => !same(had.get(key), x));
+  try { if (l.length) store.say(d.project, ...l.map(([key, { asks, ...x }]) => ({ kind: "answer", delivery: d.id, version: d.n, key, ...x }))); } catch (e) { console.error(e); strip("failed"); return; }
   delete drafts[placeOf(d)]; keep(); view.webContents.send("answers", standing(d)); strip("saved"); tell("changed");
 }
 function discard() {
-  const l = waiting(); if (!l.length) return; const { was } = drafts[placeOf(now)]; delete drafts[placeOf(now)]; keep(); strip();
+  const l = waiting(); if (!l.length) return; const { was } = drafts[placeOf(now)]; delete drafts[placeOf(now)]; typed.clear(); keep(); strip();
   view.webContents.send("discard", { ...standing(now), was, keys: l.map(([k]) => k) }); tell("changed");
 }
 // The strip lies over the page, in the lower corner, as a view of its own: the page cannot touch it, and it does not push the page.
-let shown = 0, band = null, bandReady = false, size = { w: 420, h: 96 }, frame = null, closing;
-function strip(state = "") {
-  clearTimeout(closing); const count = shown = waiting().length; if (!view || (!count && !state)) { if (band && win && !win.isDestroyed()) win.contentView.removeChildView(band); if (bandReady) band.webContents.send("strip", { count: 0 }); return; }
-  if (!band) { band = new WebContentsView({ webPreferences: { preload: path.join(here, "strip.cjs"), focusOnNavigation: false, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } }); band.setBackgroundColor("#00000000"); band.webContents.loadURL("lume://app/strip.html"); }
-  win.contentView.addChildView(band); laid(); if (bandReady) band.webContents.send("strip", { count, state, last: newest, fresh: Date.now() - settled < 500, h: frame?.h, c: frame?.c }); if (state === "saved") closing = setTimeout(() => strip(), 1900);
+let band = null, bandReady = false, size = { w: 420, h: 96 }, frame = null, closing;
+function strip(state = "", focus = false) {
+  clearTimeout(closing); const l = waiting(), count = l.length, ask = l.find(([k, x]) => k === writing && x.asks) || l.findLast(([, x]) => x.asks); if (!view || (!count && !state)) { if (band && win && !win.isDestroyed()) win.contentView.removeChildView(band); if (bandReady) band.webContents.send("strip", { count: 0 }); return; }
+  if (!band) { band = new WebContentsView({ webPreferences: { preload: path.join(here, "strip.cjs"), focusOnNavigation: false, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } }); band.setBackgroundColor("#00000000"); band.webContents.loadURL("lume://app/strip.html"); saves(band.webContents); }
+  win.contentView.addChildView(band); laid(); if (focus && !QUIET) band.webContents.focus(); if (bandReady) band.webContents.send("strip", { count, state, last: newest, focus, write: ask && !state ? { key: ask[0], slot: slotOf(...ask), label: label(...ask), hint: flat(ask[1].asks.hint), text: ask[1].text || "" } : null, fresh: Date.now() - settled < 500, h: frame?.h, c: frame?.c }); if (state === "saved") closing = setTimeout(() => strip(), 1900);
 }
+const saves = wc => wc.on("before-input-event", (e, k) => { if (k.type === "keyDown" && k.control && !k.alt && !k.shift && k.key.toLowerCase() === "s" && waiting().length) { e.preventDefault(); save(); } });
 const laid = () => { if (band && frame) band.setBounds(frame.width > 0 ? { x: Math.round(frame.x + frame.width - size.w), y: Math.round(frame.y + frame.height - size.h), width: size.w, height: size.h } : { x: 0, y: 0, width: 0, height: 0 }); };
 ipcMain.on("strip", (e, what, w, h) => {
   if (!band || e.sender !== band.webContents) return;
-  if (what === "ready") { bandReady = true; if (view) strip(); } else if (what === "save") { if (Date.now() - settled >= 450) save(); } else if (what === "discard") discard(); else if (what === "size" && w > 0 && h > 0) { size = { w: Math.min(900, Math.round(w)), h: Math.min(300, Math.round(h)) }; laid(); }
+  if (what === "ready") { bandReady = true; if (view) strip(); } else if (what === "save") save(); else if (what === "text" && typeof w === "string") write(w, h); else if (what === "discard") discard(); else if (what === "size" && w > 0 && h > 0) { size = { w: Math.min(900, Math.round(w)), h: Math.min(460, Math.round(h)) }; laid(); }
 });
 
 // A page of the network that stood in a frame may have left a worker behind, which would go on without it.
 const quiet = () => session.fromPartition("persist:entregas").clearStorageData({ storages: ["serviceworkers"] }).catch(() => {});
-function leave() { picked = null; if (view) { const v = view; view = null; now = null; newest = ""; strip(); win.contentView.removeChildView(v); v.webContents?.close(); quiet(); } }
+function leave() { picked = null; if (view) { const v = view; view = null; now = null; newest = ""; writing = null; strip(); win.contentView.removeChildView(v); v.webContents?.close(); quiet(); } }
+
+// What the hand of the person did last in the page: one press opens one link, or saves one file, and a key that is held is one press.
+let hand = { at: 0 }; const pressed = i => { if (/^(mouseDown|rawKeyDown|touchStart)$/i.test(i.type) && !i.modifiers?.some(m => /^isautorepeat$/i.test(m))) hand = { at: Date.now(), used: false }; else if (/^(mouseUp|touchEnd|gestureTap)$/i.test(i.type)) hand.at = Date.now(); };
+const spend = ms => !hand.used && Date.now() - hand.at < ms && (hand.used = true);
 
 function go(d) {
   const v = store.head(d.project, d.id, d.n), open = v?.main ? d.page : v?.open; if (!v || (v.main && !(typeof open === "string" && store.file(d.project, d.id, d.n, open.split(/[?#]/)[0])))) return false;
   leave(); if (!v.main) { seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); remember(); }
   if (!open) return true;
   now = { project: d.project, id: d.id, n: d.n };
-  const mine = view = new WebContentsView({ webPreferences: { partition: "persist:entregas", safeDialogs: true, focusOnNavigation: false, preload: path.join(here, "delivery.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } });
+  const mine = view = new WebContentsView({ webPreferences: { partition: "persist:entregas", safeDialogs: true, disableBlinkFeatures: "SharedWorkerExtendedLifetime", focusOnNavigation: false, preload: path.join(here, "delivery.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } });
   const host = hostOf(now), wc = mine.webContents, same = u => { try { const x = new URL(u); return x.protocol === "entrega:" && x.hostname === host; } catch { return false; } };
-  // a link opens in the browser of the person when they click it, once for each click
-  let hand = 0; wc.on("input-event", (_e, i) => { if (/^(mouse(Down|Up)|(raw)?KeyDown|touch(Start|End)|gestureTap)$/i.test(i.type)) hand = Date.now(); }); const out = u => { if (/^https?:\/\//i.test(u) && Date.now() - hand < 1500) { hand = 0; shell.openExternal(u); } };
+  // a link opens in the browser of the person when they click it
+  wc.on("input-event", (_e, i) => pressed(i)); const out = u => { if (/^https?:\/\//i.test(u) && spend(1500)) shell.openExternal(u); };
   wc.on("will-navigate", e => { if (!same(e.url)) { e.preventDefault(); out(e.url); } });
   wc.on("will-frame-navigate", e => { if (!e.isMainFrame && /^(file|lume):/i.test(e.url)) e.preventDefault(); });
   wc.setWindowOpenHandler(({ url }) => { if (same(url)) setImmediate(() => { if (view === mine) wc.loadURL(url); }); else out(url); return { action: "deny" }; });
@@ -192,7 +205,7 @@ function go(d) {
   wc.on("did-fail-load", (_e, code, why, _u, main) => { if (main && code !== -3 && view === mine) tell("broke", `A página não abriu: ${why}`); });
   wc.once("destroyed", () => { if (view === mine) { leave(); tell("broke", "A página se fechou."); } }); wc.on("will-prevent-unload", e => e.preventDefault());
   wc.on("render-process-gone", (_e, i) => { if (view === mine && i.reason !== "clean-exit") tell("broke", "A página parou de responder e foi encerrada."); });
-  wc.on("before-input-event", (e, k) => { if (k.type === "keyDown" && k.key === "F12") wc.toggleDevTools(); if (k.type === "keyDown" && k.control && !k.alt && !k.shift && k.key.toLowerCase() === "s" && waiting().length) { e.preventDefault(); save(); } });
+  wc.on("before-input-event", (e, k) => { if (k.type === "keyDown" && k.key === "F12") wc.toggleDevTools(); }); saves(wc); wc.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
   win.contentView.addChildView(mine); mine.setBounds({ x: 0, y: 0, width: 0, height: 0 });
   // its cover stands in its place until the page has something to show
   mine.setVisible(false); ready = Promise.race([new Promise(y => wc.once("dom-ready", () => setTimeout(y, 80))), new Promise(y => setTimeout(y, 1500))]);
@@ -209,7 +222,7 @@ async function drawCovers() {
     for (let d; store === mine && (d = store.list().find(x => x.open && !x.cover && !tried.has(hostOf(x)) && !fs.existsSync(drawing(x)) && !fs.existsSync(failed(x))));) {
       tried.add(hostOf(d)); shooting = d;
       const w = new BrowserWindow({ width: 1280, height: 720, show: false, webPreferences: { offscreen: { deviceScaleFactor: 1.5 }, partition: "covers", disableDialogs: true, sandbox: true, contextIsolation: true, nodeIntegration: false } }), wc = w.webContents, host = hostOf(d);
-      let last = null; wc.setAudioMuted(true); wc.on("dom-ready", () => { wc.insertCSS("html { scrollbar-width: none !important; }").catch(() => {}); }); wc.setFrameRate(10); wc.on("paint", (_e, _r, i) => { last = i; }); wc.setWindowOpenHandler(() => ({ action: "deny" }));
+      let last = null, there = false; wc.setAudioMuted(true); wc.setWebRTCIPHandlingPolicy("disable_non_proxied_udp"); wc.on("dom-ready", () => { there = true; wc.insertCSS("html { scrollbar-width: none !important; }").catch(() => {}); wc.invalidate(); }); wc.setFrameRate(10); wc.on("paint", (_e, _r, i) => { if (there) last = i; }); // before that it is the white of no page wc.setWindowOpenHandler(() => ({ action: "deny" }));
       wc.on("will-navigate", e => { if (new URL(e.url).hostname !== host) e.preventDefault(); });
       try {
         await Promise.race([wc.loadURL(`entrega://${host}/${d.open}`), new Promise(y => setTimeout(y, 12000))]); await new Promise(y => setTimeout(y, 2500));
@@ -219,7 +232,7 @@ async function drawCovers() {
     }
   } finally { drawingNow = false; shooting = null; }
 }
-const pageOf = u => { try { const x = new URL(u); return (pathOf(x) + x.search + x.hash).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").slice(0, 300); } catch { return ""; } };
+const pageOf = u => { try { const x = new URL(u); return flat(pathOf(x) + x.search + x.hash).slice(0, 300); } catch { return ""; } };
 
 // The three buttons of the window lie on the wall, whatever its paint is.
 const controls = () => ({ color: "#00000000", symbolColor: nativeTheme.shouldUseDarkColors ? "#f2f4f3" : "#1c2221", height: 48 });
@@ -228,7 +241,7 @@ nativeTheme.on("updated", () => { if (win && !win.isDestroyed()) win.setTitleBar
 // Only the shell may ask for these.
 const ask = (name, f) => ipcMain.handle(name, (e, ...a) => { if (!win || e.sender !== win.webContents || !e.senderFrame?.url.startsWith("lume://app/")) throw new Error("not for you"); return f(...a); });
 const known = d => { if (!d || !isName(d.project) || !isName(d.id) || !Number.isInteger(d.n)) throw new Error("no such delivery"); return d; };
-ask("all", () => (store ? { folder: store.root, list: listed(), said: said(), newer, pending: waiting().map(([key, x]) => ({ key, ...x })), notices: notices(store, seen).filter((x, i) => x.unread || i < 30), bell: { sound: prefs().sound, boot: boot() } } : { folder: null, lost, usual: usual(), exists: Store.is(usual()), list: [], said: {} }));
+ask("all", () => (store ? { folder: store.root, list: listed(), said: said(), newer, pending: waiting().map(([key, x]) => ({ key: flat(key), id: key, ...x })), notices: notices(store, seen).filter((x, i) => x.unread || i < 30), bell: { sound: prefs().sound, boot: boot() } } : { folder: null, lost, usual: usual(), exists: Store.is(usual()), list: [], said: {} }));
 ask("start", async other => {
   let dir = usual();
   if (other) { const r = await dialog.showOpenDialog(win, { title: "Onde ficam as entregas", buttonLabel: "Usar esta pasta", defaultPath: store ? path.dirname(store.root) : app.getPath("documents"), properties: ["openDirectory", "createDirectory"] }); if (r.canceled) return ""; dir = home(r.filePaths[0]); }
@@ -256,6 +269,7 @@ ask("prefs", p => { if (typeof p?.boot === "boolean") boot(p.boot); if (typeof p
 ask("try-sound", () => play());
 ask("newer", () => { if (!QUIET) shell.openExternal("https://github.com/Casadororo/lume/releases/latest"); });
 ask("reveal", async () => { const mine = view; await ready; if (mine && view === mine) { mine.setVisible(true); mine.webContents?.focus(); } });
+ask("write", key => { if (typeof key === "string" && drafts[now && placeOf(now)]?.given[key]?.asks) { writing = key; settled = Date.now(); strip("", true); } });
 ask("back", () => { if (view?.webContents.navigationHistory.canGoBack()) view.webContents.navigationHistory.goBack(); });
 ask("again", () => view?.webContents.reload());
 ask("place", r => { frame = r; laid(); if (view) view.setBorderRadius(r.round ? 6 : 0); if (view) view.setBounds({ x: Math.round(r.x), y: Math.round(r.y), width: Math.max(0, Math.round(r.width)), height: Math.max(0, Math.round(r.height)) }); });
@@ -288,7 +302,7 @@ ipcMain.on("picked", (e, p) => fromPage(e, async () => {
   if (view !== mine) return;
   mine.webContents.send("pick", false);
   const small = image && image.getSize().width > 1600 ? image.resize({ width: 1600 }) : image;
-  picked = { png: small?.toPNG(), where: { x: num(p.x), y: num(p.y), width: num(p.width), height: num(p.height), selector: word(p.selector, 300), near: word(p.near, 120) } };
+  picked = { png: small?.toPNG(), where: { x: num(p.x), y: num(p.y), width: num(p.width), height: num(p.height), selector: flat(p.selector).slice(0, 300), near: flat(p.near).slice(0, 120) } };
   tell("picked", { image: small?.resize({ width: 560 }).toDataURL(), near: picked.where.near });
 }));
 let budget = 200; setInterval(() => { budget = 200; }, 60000).unref();
@@ -302,13 +316,8 @@ ipcMain.on("asks", (e, l) => fromPage(e, () => {
 ipcMain.on("answer", (e, key, value, said, was) => fromPage(e, () => {
   let text; try { text = JSON.stringify(value ?? null); } catch { return; }
   if (typeof key !== "string" || !key.trim() || text.length > 20000 || budget-- <= 0) return;
-  const words = Object.fromEntries(["question", "choice"].map(k => [k, word(said?.[k], 160)]).filter(([, v]) => v)), written = prose(said?.text), old = Object.fromEntries(Object.entries(was && typeof was === "object" ? was : {}).filter(([, v]) => v === null || (typeof v === "string" && v.length < 20000)).slice(0, 200));
-  chose(word(key, 120), JSON.parse(text), { ...words, ...(written && { text: written }), page: pageOf(e.senderFrame.url) }, old);
-}));
-// what the person writes under a choice belongs to that choice, also when it was saved long ago
-ipcMain.on("text", (e, key, t) => fromPage(e, () => {
-  key = word(key, 120); const l = drafts[placeOf(now)]?.given[key] || store.answers(now.project, now.id, now.n).get(key), text = prose(t); if (!l) return;
-  chose(key, l.value, { ...(l.question && { question: l.question }), ...(l.choice && { choice: l.choice }), ...(text && { text }), page: pageOf(e.senderFrame.url) }, {}, true);
+  const words = Object.fromEntries(["question", "choice"].map(k => [k, flat(said?.[k]).slice(0, 160)]).filter(([, v]) => v)), a = said?.asks, old = Object.fromEntries(Object.entries(was && typeof was === "object" ? was : {}).filter(([, v]) => v === null || (typeof v === "string" && v.length < 20000)).slice(0, 200));
+  chose(word(key, 120), { value: JSON.parse(text), ...words, page: pageOf(e.senderFrame.url), ...(a && typeof a === "object" && { asks: { v: word(a.v, 160), hint: flat(a.hint).slice(0, 160) } }) }, old);
 }));
 
 // The window. It is made again each time it opens, so while only the icon is there the app takes little room. behind: only its button in the taskbar, with the number.
@@ -338,11 +347,12 @@ else {
   app.whenReady().then(() => {
     protocol.handle("lume", own);
     for (const [name, allowed] of [["persist:entregas", ["fullscreen", "pointerLock"]], ["covers", []]]) {
-      const pages = session.fromPartition(name); // only the delivery that is open answers, or the one whose picture is taken: another one is no address at all
+      const pages = session.fromPartition(name); if (name === "covers") pages.setProxy({ mode: "fixed_servers", proxyRules: "http://127.0.0.1:9", proxyBypassRules: "<-loopback>" }); // a proxy that is not there: no way out at all
+       // only the delivery that is open answers, or the one whose picture is taken: another one is no address at all
       pages.protocol.handle("entrega", q => { const d = name === "covers" ? shooting : now; return d && new URL(q.url).hostname === hostOf(d) ? delivered(q) : none(); });
       pages.webRequest.onBeforeRequest({ urls: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"] }, (q, go) => go({ cancel: name === "covers" || near(q.url) }));
       pages.setPermissionRequestHandler((_w, p, yes) => yes(allowed.includes(p))); pages.setPermissionCheckHandler((_w, p) => allowed.includes(p));
-      pages.on("will-download", (e, i) => { if (name === "covers" || !i.hasUserGesture()) e.preventDefault(); });
+      pages.on("will-download", (e, i) => { if (name === "covers" || !i.hasUserGesture() || !spend(5000)) e.preventDefault(); });
     }
     session.defaultSession.setPermissionRequestHandler((_w, _p, yes) => yes(false)); quiet();
     ringer.start(); const last = folder(); if (last) { if (fs.existsSync(last)) use(last); else lost = last; }

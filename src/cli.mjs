@@ -27,7 +27,9 @@ const HELP = `lume: deliver something for the person to look at, and read what t
   lume feedback          the new comments and answers, then marks them read (--peek does not mark, --all shows every one)
   lume list              what was delivered
   lume open              open the app
-  lume rules             the lines a project's CLAUDE.md needs about this
+  lume rules             the lines a project's CLAUDE.md needs about this, with all that a page can ask
+
+  A page asks with plain HTML: <fieldset data-lume="cut"><legend>Which cut?</legend><button data-value="thin">Thin</button></fieldset>
 
   --project name         default: the name of the git repository or folder you are in`;
 
@@ -44,13 +46,14 @@ function start(...args) {
   spawn(...(process.versions.electron ? [process.execPath, ["--from-command", ...args]] : [createRequire(import.meta.url)("electron"), [root, ...args]]), { detached: true, stdio: "ignore", env }).unref();
 }
 // Someone has to tell the person: the installed app, which starts beside the clock. If it runs already, this only makes it look at once.
-function wake() { if (process.versions.electron && !prefs().left) start("--tray"); }
+function wake() { if (process.versions.electron && !process.env.LUME_QUIET && !prefs().left) start("--tray"); }
 
 try {
   const { values: o, positionals: [what, from, ...more] } = parseArgs({ allowPositionals: true, options: {
     title: { type: "string" }, text: { type: "string" }, open: { type: "string" }, cover: { type: "string" }, id: { type: "string" }, run: { type: "string" },
-    weight: { type: "string" }, project: { type: "string" }, peek: { type: "boolean" }, quiet: { type: "boolean" }, all: { type: "boolean" }, help: { type: "boolean", short: "h" } } });
-  if (what === "main" && (o.help || !from)) console.log(GUIDE);
+    weight: { type: "string" }, project: { type: "string" }, peek: { type: "boolean" }, quiet: { type: "boolean" }, all: { type: "boolean" }, version: { type: "boolean", short: "v" }, help: { type: "boolean", short: "h" } } });
+  if (o.version) console.log(JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
+  else if (what === "main" && (o.help || !from)) console.log(GUIDE);
   else if (o.help || !what) console.log(HELP);
   else if (more.length) throw new Error(`one folder at a time, and words with spaces in quotes: ${more.join(" ")}`);
   else if (what === "deliver" || what === "main") {

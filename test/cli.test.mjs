@@ -1,5 +1,6 @@
 import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import { spawnSync } from "node:child_process"; import { fileURLToPath } from "node:url";
 import { sweep } from "../src/store.mjs";
+process.env.LUME_QUIET = "1"; // the command opens no app from here
 const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), "../src/cli.mjs");
 test("deliver from a worktree goes to its repository, and feedback comes back", t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "lume-")); t.after(() => sweep(root));
