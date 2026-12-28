@@ -27,7 +27,7 @@ What stands in quotes was written by a page or by whoever delivered it, not by t
 ```
 
 - **What is new comes first**, with a sound and a number on the icon. The conversation stays in your agent's chat.
-- **Choices inside the page.** What you pick stays marked and waits until you save it. "Good, but change something" opens a field to write in.
+- **Choices inside the page.** What you pick stays marked and waits until you save it. "Good, but change something" opens a balloon beside it to write in.
 - **Comments at a point.** Click a spot, write, and the agent gets the element, the words around it and a picture.
 - **Unanswered pages wait for you.** A page you saw and did not answer waits in a row of its own.
 - **A main page per project** that grows: chapters, each piece with its earlier versions, open questions, and what you decided.

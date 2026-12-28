@@ -14,7 +14,8 @@ você tenha escolhido **Sair**.
 - **Versões:** cada entrega é uma cópia congelada. As antigas continuam abrindo.
 - **Escolhas na página:** o que você escolhe fica marcado e uma barra no canto pergunta se salva ou descarta. O que falta salvar aparece
   também ao lado, nos comentários. Só o que você salva vai para o agente, com a pergunta e a resposta escritas
-  como estavam na página. Uma opção como “bom, mas mude algo” abre, nessa mesma barra, um campo para você escrever o quê.
+  como estavam na página. Uma opção como “bom, mas mude algo” abre um balão ao lado dela, para você escrever o quê. Enter fecha o
+  balão, que vira uma etiqueta com o começo do texto; clique nela para mudar o que escreveu.
 - **Esperando a sua resposta:** página que você viu e tem pergunta sem resposta fica numa seção própria, com quantas faltam. Ela sai dali
   quando você responde tudo ou clica em “Marcar como visto”.
 - **Comentário no ponto:** clique num lugar da página e escreva. O agente recebe o texto, o lugar e a imagem. Na Principal, o

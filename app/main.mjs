@@ -49,7 +49,7 @@ function delivered(request) {
   let p = pathOf(url); if (!p || p.endsWith("/")) p += "index.html";
   const f = store.file(d.project, d.id, d.n, p); return f ? send(f, type(p), request, { "cache-control": "no-cache" }) : none();
 }
-const SHELL = new Set(["index.html", "shell.js", "shell.css", "main-view.js", "main-view.css", "archivo.woff2", "strip.html", "strip.js", "strip.css", "sound.wav"]);
+const SHELL = new Set(["index.html", "shell.js", "shell.css", "main-view.js", "main-view.css", "archivo.woff2", "strip.html", "strip.js", "strip.css", "note.html", "note.js", "sound.wav"]);
 function own(request) {
   const url = new URL(request.url), p = pathOf(url), [kind, name, ext, n, ...rest] = p.split("/");
   if (SHELL.has(p)) return send(path.join(here, p), type(p), request, { "cache-control": "no-store" });
@@ -144,9 +144,13 @@ const DRAFTS = () => path.join(store.own, "escolhas.json"), placeOf = d => `${d.
 const keep = () => { clearTimeout(keeping); const f = DRAFTS(), mine = drafts; keeping = setTimeout(() => { fs.writeFileSync(`${f}.part`, JSON.stringify(mine)); fs.renameSync(`${f}.part`, f); }, 200); };
 const waiting = () => Object.entries((now && drafts[placeOf(now)]?.given) || {});
 const values = d => ({ ...Object.fromEntries([...store.answers(d.project, d.id, d.n)].map(([k, l]) => [k, l.value])), ...Object.fromEntries(Object.entries(drafts[placeOf(d)]?.given || {}).map(([k, x]) => [k, x.value])) });
-const standing = d => ({ answers: values(d) });
-// A choice that asks for words has a field for them in the strip: asks is what the page said about it, its option (v) and the hint. What was typed for an option is remembered.
-let settled = 0, newest = "", writing = null, talking; const typed = new Map(), slotOf = (key, x) => createHash("sha1").update(JSON.stringify([placeOf(now), key, x.question, x.choice, x.value, x.asks?.v])).digest("hex"), told = () => { clearTimeout(talking); talking = setTimeout(() => tell("changed"), 120); };
+// What the person wrote for a choice, for the tag at its option. What is saved is read from the disk when a page opens and when it is saved, and not at each drawing.
+let wrote = []; const reread = d => { wrote = [...store.answers(d.project, d.id, d.n)].filter(([, l]) => l.text); };
+const notes = d => { const given = drafts[placeOf(d)]?.given || {}; return [...Object.entries(given).filter(([, x]) => x.asks), ...wrote.filter(([k]) => !Object.hasOwn(given, k))].slice(0, 300).map(([key, x]) => ({ key, text: flat((x.text || "").slice(0, 90)) })); };
+const standing = d => ({ answers: values(d), notes: notes(d) });
+// A choice that asks for words has a balloon for them: asks is what the page said about it, its option (v) and the hint. What was typed for an option is remembered.
+// writing is the choice whose balloon is open, and reopened the same when it was saved before and is only looked at again.
+let settled = 0, newest = "", writing = null, reopened = null, talking; const typed = new Map(), slotOf = (key, x) => createHash("sha1").update(JSON.stringify([placeOf(now), key, x.question, x.choice, x.value, x.asks?.v])).digest("hex"), told = () => { clearTimeout(talking); talking = setTimeout(() => tell("changed"), 120); };
 const cut = (s, n) => flat(s.slice(0, n)) + (s.length > n ? `… (mais ${s.length - n} letras)` : ""), label = (key, x) => { const q = flat(x.question || key); return `${q}${/[?!:.]$/.test(q) ? "" : ":"} ${cut(String(chosen(x)), 400)}`; }, same = (l, x) => l?.version === now.n && JSON.stringify(l.value) === JSON.stringify(x.value) && (l.text || "") === (x.text || "");
 const weights = new WeakMap(), weight = x => { if (!weights.has(x)) weights.set(x, JSON.stringify(x.value).length); return weights.get(x); };
 function chose(key, x, was) {
@@ -161,38 +165,71 @@ function chose(key, x, was) {
   // the same as what is saved, or nothing where nothing was: there is nothing to save, unless the person comes back to write
   if (saved ? same(saved, x) && !(x.asks && byHand) : x.value === null) delete mine.given[key]; else mine.given[key] = x;
   if (!Object.keys(mine.given).length) delete drafts[k]; keep(); const is = JSON.stringify(drafts[k]?.given[key]); if (is === before) return;
-  // the strip says what was chosen last, and the comments all of it, so what is saved was seen. A button that has just come, or stands over other words now, takes no click yet
-  settled = Date.now(); newest = is ? key : ""; if (is && x.asks && (byHand || !given[writing]?.asks)) writing = key; aim ||= !!is && !!x.asks && byHand; redraw ||= setTimeout(() => { const f = aim; redraw = 0; aim = false; strip("", f); }, 16); told();
+  // the comments say all that waits, and the strip does when they are hidden, so what is saved was seen. A button that has just come, or stands over other words now, takes no click yet
+  settled = Date.now(); newest = is ? key : ""; if (is && x.asks && byHand) { writing = key; reopened = null; } aim ||= !!is && !!x.asks && byHand; redraw ||= setTimeout(() => { const f = aim; redraw = 0; aim = false; strip("", f); }, 16); told();
 }
 let redraw = 0, aim = false; // one drawing for many answers
-// What the person types in the strip. From then on what the page changes is no longer by the hand that was in it.
-function write(slot, t) { const x = waiting().find(([k, x]) => x.asks && slotOf(k, x) === slot)?.[1]; if (!x) return; const text = prose(t); typed.set(slot, text); hand.at = 0; if (text) x.text = text; else delete x.text; keep(); told(); }
+// What the person types in the balloon. From then on what the page changes is no longer by the hand that was in it.
+function write(slot, t) { const x = waiting().find(([k, x]) => x.asks && slotOf(k, x) === slot)?.[1]; if (!x) return; const text = prose(t); typed.set(slot, text); hand.at = 0; if (text) x.text = text; else delete x.text; keep(); told(); if (spot && !spot.seen) view.webContents.send("show", writing); }
 function save() {
   if (Date.now() - settled < 450 || !waiting().length) return; const d = now, had = store.answers(d.project, d.id, d.n), l = waiting().filter(([key, x]) => !same(had.get(key), x));
   try { if (l.length) store.say(d.project, ...l.map(([key, { asks, ...x }]) => ({ kind: "answer", delivery: d.id, version: d.n, key, ...x }))); } catch (e) { console.error(e); strip("failed"); return; }
-  delete drafts[placeOf(d)]; keep(); view.webContents.send("answers", standing(d)); strip("saved"); tell("changed");
+  delete drafts[placeOf(d)]; writing = null; keep(); reread(d); view.webContents.send("answers", standing(d)); strip("saved"); tell("changed");
 }
 function discard() {
-  const l = waiting(); if (!l.length) return; const { was } = drafts[placeOf(now)]; delete drafts[placeOf(now)]; typed.clear(); keep(); strip();
-  view.webContents.send("discard", { ...standing(now), was, keys: l.map(([k]) => k) }); tell("changed");
+  const l = waiting(); if (!l.length) return; const { was } = drafts[placeOf(now)]; delete drafts[placeOf(now)]; writing = null; typed.clear(); keep();
+  view.webContents.send("discard", { ...standing(now), was, keys: l.map(([k]) => k) }); strip(); tell("changed");
+}
+// The balloon closes into its tag. What was saved before and did not change leaves nothing to save.
+function fold(back) {
+  if (writing === null) return; const k = placeOf(now), x = drafts[k]?.given[writing];
+  if (reopened === writing && x && (x.text || "") === (store.answers(now.project, now.id, now.n).get(writing)?.text || "")) { delete drafts[k].given[writing]; if (!Object.keys(drafts[k].given).length) delete drafts[k]; keep(); told(); }
+  writing = reopened = null; strip(); if (back && !QUIET) view.webContents.focus();
 }
 // The strip lies over the page, in the lower corner, as a view of its own: the page cannot touch it, and it does not push the page.
-let band = null, bandReady = false, size = { w: 420, h: 96 }, frame = null, closing;
+let band = null, bandReady = false, size = { w: 320, h: 92 }, frame = null, closing;
+const over = page => { const v = new WebContentsView({ webPreferences: { preload: path.join(here, "strip.cjs"), focusOnNavigation: false, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } }); v.setBackgroundColor("#00000000"); v.webContents.loadURL(`lume://app/${page}`); saves(v.webContents); return v; };
+const lift = (v, on) => { if (!v || !win || win.isDestroyed()) return; const kids = win.contentView.children, is = kids.includes(v); if (!on) { if (is) win.contentView.removeChildView(v); } else if (!is) win.contentView.addChildView(v, v === band && kids.includes(note) ? kids.indexOf(note) : undefined); }; // one that stands there already is left alone: put again, it would lose the keyboard
 function strip(state = "", focus = false) {
-  clearTimeout(closing); const l = waiting(), count = l.length, ask = l.find(([k, x]) => k === writing && x.asks) || l.findLast(([, x]) => x.asks); if (!view || (!count && !state)) { if (band && win && !win.isDestroyed()) win.contentView.removeChildView(band); if (bandReady) band.webContents.send("strip", { count: 0 }); return; }
-  if (!band) { band = new WebContentsView({ webPreferences: { preload: path.join(here, "strip.cjs"), focusOnNavigation: false, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } }); band.setBackgroundColor("#00000000"); band.webContents.loadURL("lume://app/strip.html"); saves(band.webContents); }
-  win.contentView.addChildView(band); laid(); if (focus && !QUIET) band.webContents.focus(); if (bandReady) band.webContents.send("strip", { count, state, last: state ? "" : label(...(l.find(([k]) => k === newest) || l.at(-1))), all: count > 1 && frame && !frame.round ? l.filter(x => state || x !== ask).map(([k, x]) => ({ says: label(k, x), wrote: cut(x.text || "", 200), on: k === newest })) : [], focus, write: ask && !state ? { slot: slotOf(...ask), label: label(...ask), hint: flat(ask[1].asks.hint), text: ask[1].text || "" } : null, fresh: Date.now() - settled < 500, h: frame?.h, c: frame?.c }); if (state === "saved") closing = setTimeout(() => strip(), 1900);
+  clearTimeout(closing); const l = waiting(), count = l.length; balloon(focus); if (view) view.webContents.send("notes", { notes: notes(now), open: writing, ...box });
+  if (!view || (!count && !state)) { lift(band, false); if (bandReady) band.webContents.send("strip", { count: 0 }); return; }
+  band ||= over("strip.html"); lift(band, true); laid();
+  if (bandReady) band.webContents.send("strip", { count, state, all: frame && !frame.round ? l.filter(([k]) => state || k !== writing).map(([k, x]) => ({ says: label(k, x), wrote: cut(x.text || "", 200), on: k === newest })) : [], fresh: Date.now() - settled < 500, h: frame?.h, c: frame?.c }); if (state === "saved") closing = setTimeout(() => strip(), 1900);
 }
 const saves = wc => wc.on("before-input-event", (e, k) => { if (k.type === "keyDown" && k.control && !k.alt && !k.shift && k.key.toLowerCase() === "s" && waiting().length) { e.preventDefault(); save(); } });
 const laid = () => { if (band && frame) band.setBounds(frame.width > 0 ? { x: Math.round(frame.x + frame.width - size.w), y: Math.round(frame.y + frame.height - size.h), width: size.w, height: size.h } : { x: 0, y: 0, width: 0, height: 0 }); };
-ipcMain.on("strip", (e, what, w, h) => {
-  if (!band || e.sender !== band.webContents) return;
-  if (what === "ready") { bandReady = true; if (view) strip(); } else if (what === "save") save(); else if (what === "text" && typeof w === "string") write(w, h); else if (what === "discard") discard(); else if (what === "size" && w > 0 && h > 0) { size = { w: Math.min(900, Math.round(w)), h: Math.min(640, Math.round(h)) }; laid(); }
+
+// What a choice asks for is written in a balloon beside its option. It is a view of its own too: the page can not write in it, nor cover it, and only says
+// where the option stands. A view always moves a moment after the page does. So the page keeps a picture of the balloon under it, hung on the option, which the
+// browser moves together with the page (see delivery.cjs), and while the page scrolls the view steps aside and the picture is what is seen.
+let note = null, noteReady = false, box = { w: 300, h: 112 }, spot = null, beside = null, gliding = false, rest, photo;
+function balloon(focus) {
+  const x = view && writing !== null ? drafts[placeOf(now)]?.given[writing] : null;
+  if (!x?.asks) { writing = beside = null; lift(note, false); if (noteReady) note.webContents.send("strip", { slot: null, label: "", text: "" }); return; } // empty, so that it opens with what is waiting and not with what it had
+  if (beside !== writing) { const mine = beside = writing; spot = undefined; setTimeout(() => { if (beside === mine && spot === undefined) { spot = null; stand(); } }, 400); } // a page that does not say where: then in the corner
+  if (!note) { note = over("note.html"); note.setBorderRadius(8); } lift(note, true); stand(); if (focus && !QUIET) note.webContents.focus();
+  if (noteReady) note.webContents.send("strip", { slot: slotOf(writing, x), label: label(writing, x), hint: flat(x.asks.hint), text: x.text || "", focus, h: frame?.h, c: frame?.c });
+}
+const between = (v, a, b) => Math.round(Math.max(a, Math.min(v, b)));
+function stand() {
+  if (!note || !frame || writing === null) return; const away = gliding || spot === undefined || (spot && !spot.seen) || !(frame.width > 0);
+  const x = between(spot ? frame.x + spot.x : 1e6, frame.x + 8, frame.x + frame.width - box.w - (spot ? 8 : 22)), y = between(spot ? frame.y + spot.y : 1e6, frame.y + 8, frame.y + frame.height - box.h - (spot ? 8 : 84));
+  note.setBounds({ ...(away ? { x: 1 - box.w, y: win.getContentBounds().height - 1 } : { x, y }), width: box.w, height: box.h }); if (!away) pictured(); // aside is in the corner of the window by one dot, which its round corner leaves empty: a view that is hidden, or wholly outside, loses the keyboard, and the person may be writing
+}
+const pictured = () => { clearTimeout(photo); photo = setTimeout(async () => { const mine = view, key = writing; if (!mine || key === null || gliding) return; const i = await note.webContents.capturePage().catch(() => null); if (mine === view && key === writing && i && !i.isEmpty()) mine.webContents.send("photo", key, i.toPNG()); }, 60); };
+const glide = (on, ms = 0) => { clearTimeout(rest); if (on) rest = setTimeout(() => glide(false), ms); if (on !== gliding) { gliding = on; stand(); } };
+ipcMain.on("strip", (e, what, ...a) => {
+  const mine = band && e.sender === band.webContents, own = note && e.sender === note.webContents; if (!mine && !own) return;
+  if (what === "ready") { if (mine) bandReady = true; else noteReady = true; if (view) strip("", own); } else if (what === "save") save();
+  else if (what === "size" && a[0] > 0 && a[1] > 0) { const to = { w: Math.min(900, Math.round(a[0])), h: Math.min(640, Math.round(a[1])) }; if (mine) { size = to; laid(); } else { const other = to.w !== box.w || to.h !== box.h; box = to; if (other && view) view.webContents.send("notes", { notes: notes(now), open: writing, ...box }); stand(); } }
+  else if (mine) { if (what === "discard") discard(); }
+  else if (what === "text" && typeof a[0] === "string") { write(a[0], a[1]); pictured(); } else if (what === "fold") fold(true);
+  else if (what === "wheel" && view && a.every(Number.isFinite)) { const b = note.getBounds(); glide(true, 160); view.webContents.sendInputEvent({ type: "mouseWheel", x: Math.round(b.x + a[0] - frame.x), y: Math.round(b.y + a[1] - frame.y), deltaX: -a[2], deltaY: -a[3], canScroll: true }); }
 });
 
 // A page of the network that stood in a frame may have left a worker behind, which would go on without it.
 const quiet = () => session.fromPartition("persist:entregas").clearStorageData({ storages: ["serviceworkers"] }).catch(() => {});
-function leave() { picked = null; if (view) { const v = view; view = null; now = null; newest = ""; writing = null; clearTimeout(redraw); redraw = 0; aim = false; strip(); win.contentView.removeChildView(v); v.webContents?.close(); quiet(); } }
+function leave() { picked = null; if (view) { const v = view; view = null; now = null; newest = ""; writing = reopened = null; glide(false); clearTimeout(redraw); redraw = 0; aim = false; strip(); win.contentView.removeChildView(v); v.webContents?.close(); quiet(); } }
 
 // What the hand of the person did last in the page: one press opens one link, or saves one file, and a key that is held is one press.
 let hand = { at: 0 }; const pressed = i => { if (/^(mouseDown|rawKeyDown|touchStart)$/i.test(i.type) && !i.modifiers?.some(m => /^isautorepeat$/i.test(m))) hand = { at: Date.now(), used: false }; else if (/^(mouseUp|touchEnd|gestureTap)$/i.test(i.type)) hand.at = Date.now(); };
@@ -202,11 +239,12 @@ function go(d) {
   const v = store.head(d.project, d.id, d.n), open = v?.main ? d.page : v?.open; if (!v || (v.main && !(typeof open === "string" && store.file(d.project, d.id, d.n, open.split(/[?#]/)[0])))) return false;
   leave(); if (!v.main) { seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); remember(); }
   if (!open) return true;
-  now = { project: d.project, id: d.id, n: d.n };
+  now = { project: d.project, id: d.id, n: d.n }; reread(now);
   const mine = view = new WebContentsView({ webPreferences: { partition: "persist:entregas", safeDialogs: true, disableBlinkFeatures: "SharedWorkerExtendedLifetime,WebTransport", focusOnNavigation: false, preload: path.join(here, "delivery.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } });
   const host = hostOf(now), wc = mine.webContents, same = u => { try { const x = new URL(u); return x.protocol === "entrega:" && x.hostname === host; } catch { return false; } };
   // a link opens in the browser of the person when they click it
-  wc.on("input-event", (_e, i) => pressed(i)); const out = u => { if (/^https?:\/\//i.test(u) && spend(1500)) shell.openExternal(u); };
+  wc.on("input-event", (_e, i) => { pressed(i); if (writing !== null && !gliding && /^(mouseWheel|gestureScrollBegin)$/i.test(i.type)) glide(true, 160); }); // the wheel is known here before the page moves by it
+  const out = u => { if (/^https?:\/\//i.test(u) && spend(1500)) shell.openExternal(u); };
   wc.on("will-navigate", e => { if (!same(e.url)) { e.preventDefault(); out(e.url); } });
   wc.on("will-frame-navigate", e => { if (!e.isMainFrame && /^(file|lume):/i.test(e.url)) e.preventDefault(); });
   wc.setWindowOpenHandler(({ url }) => { if (same(url)) setImmediate(() => { if (view === mine) wc.loadURL(url); }); else out(url); return { action: "deny" }; });
@@ -284,10 +322,10 @@ ask("prefs", p => { if (typeof p?.boot === "boolean") boot(p.boot); if (typeof p
 ask("try-sound", () => play());
 ask("newer", () => { if (!QUIET) shell.openExternal("https://github.com/Casadororo/lume/releases/latest"); });
 ask("reveal", async () => { const mine = view; await ready; if (mine && view === mine) { mine.setVisible(true); mine.webContents?.focus(); } });
-ask("write", key => { if (typeof key === "string" && drafts[now && placeOf(now)]?.given[key]?.asks) { writing = key; settled = Date.now(); strip("", true); } });
+ask("write", key => { if (typeof key === "string" && drafts[now && placeOf(now)]?.given[key]?.asks) { writing = key; settled = Date.now(); strip("", true); view.webContents.send("show", key); } });
 ask("back", () => { if (view?.webContents.navigationHistory.canGoBack()) view.webContents.navigationHistory.goBack(); });
 ask("again", () => view?.webContents.reload());
-ask("place", r => { const other = frame?.round !== r.round; frame = r; laid(); if (other && waiting().length) strip(); if (view) view.setBorderRadius(r.round ? 6 : 0); if (view) view.setBounds({ x: Math.round(r.x), y: Math.round(r.y), width: Math.max(0, Math.round(r.width)), height: Math.max(0, Math.round(r.height)) }); });
+ask("place", r => { const other = frame?.round !== r.round; frame = r; laid(); stand(); if (other && waiting().length) strip(); if (view) view.setBorderRadius(r.round ? 6 : 0); if (view) view.setBounds({ x: Math.round(r.x), y: Math.round(r.y), width: Math.max(0, Math.round(r.width)), height: Math.max(0, Math.round(r.height)) }); });
 ask("pass", (d, on) => { known(d); seen.passed ||= {}; if (on) seen.passed[keyOf(d)] = { n: d.n, given: held(d) }; else delete seen.passed[keyOf(d)]; remember(); tell("changed"); });
 ask("seen-all", l => { for (const d of l) { known(d); seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); } remember(); tell("changed"); });
 ask("run", async d => { const v = store.version(known(d).project, d.id, d.n); if (!v?.run) return "Esta entrega não tem o que executar."; const no = await agreed(v.run); if (no) return no; seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); remember(); return QUIET ? "" : launch(v.run, shell.openPath); });
@@ -297,7 +335,7 @@ async function agreed(f) {
   const { response } = await dialog.showMessageBox(win, { type: "warning", title: "Lume", message: "Executar este programa?", detail: `${f}\n\nEle roda fora do Lume, com acesso aos seus arquivos. O Lume só pergunta na primeira vez de cada programa.`, buttons: ["Executar", "Cancelar"], defaultId: 1, cancelId: 1, noLink: true });
   if (response !== 0) return "Nada foi executado."; setPrefs({ ran: [...prefs().ran, f] }); return "";
 }
-ask("pick", on => { picked = null; view?.webContents.send("pick", !!on); if (on) view?.webContents.focus(); });
+ask("pick", on => { picked = null; if (on) fold(); view?.webContents.send("pick", !!on); if (on) view?.webContents.focus(); });
 ask("comment", text => {
   text = String(text).trim().slice(0, 8000); if (!text || !now) return false;
   let shot; if (picked?.png) { shot = `${randomUUID()}.png`; fs.mkdirSync(store.talk(now.project), { recursive: true }); fs.writeFileSync(store.shot(now.project, shot), picked.png); }
@@ -335,6 +373,16 @@ ipcMain.on("answer", (e, key, value, said, was) => fromPage(e, () => {
   chose(word(key, 120), { value: JSON.parse(text), ...words, page: pageOf(e.senderFrame.url), ...(a && typeof a === "object" && { asks: { v: word(a.v, 160), hint: flat(a.hint).slice(0, 160) } }) }, old);
 }));
 
+// Where the option stands whose balloon is open: null when it is not to be seen in the page at all, and "moves" while the page scrolls.
+ipcMain.on("spot", (e, key, s) => fromPage(e, () => { if (key !== writing) return; if (s === "moves") { glide(true, 700); return; } spot = s && { x: num(s.x), y: num(s.y), seen: !!s.seen }; glide(false); stand(); }));
+ipcMain.on("away", e => fromPage(e, () => fold()));
+// A click on a tag. What was saved waits again while it is looked at, with the words it was saved with, and not those of the page.
+ipcMain.on("open", (e, key, a) => fromPage(e, () => {
+  if (Date.now() - hand.at > 1500 || typeof key !== "string") return; const k = placeOf(now), given = drafts[k]?.given || {}, l = Object.hasOwn(given, key) ? null : store.answers(now.project, now.id, now.n).get(key);
+  if (l?.text && a && typeof a === "object") { (drafts[k] ||= { given: {}, was: {} }).given[key] = { ...Object.fromEntries(["value", "question", "choice", "text", "page"].filter(n => l[n] !== undefined).map(n => [n, l[n]])), asks: { v: word(a.v, 160), hint: flat(a.hint).slice(0, 160) } }; keep(); told(); } else if (!given[key]?.asks) return;
+  settled = Date.now(); writing = key; reopened = l ? key : null; strip("", true);
+}));
+
 // The window. It is made again each time it opens, so while only the icon is there the app takes little room. behind: only its button in the taskbar, with the number.
 function open({ behind = false } = {}) {
   win = new BrowserWindow({ width: 1500, height: 940, minWidth: 860, minHeight: 560, show: false, title: "Lume", autoHideMenuBar: true, backgroundColor: nativeTheme.shouldUseDarkColors ? "#2b3130" : "#d8dddc", titleBarStyle: "hidden", titleBarOverlay: controls(), ...(QUIET && { x: process.platform === "win32" ? -8000 : 0, y: 0, skipTaskbar: true, focusable: false }),
@@ -344,7 +392,7 @@ function open({ behind = false } = {}) {
   win.webContents.on("before-input-event", (_e, k) => { if (k.type === "keyDown" && k.key === "F12") win.webContents.toggleDevTools(); });
   win.once("ready-to-show", () => { if (QUIET) win.showInactive(); else if (behind) { if (process.platform === "win32") { win.setOpacity(0); win.showInactive(); win.minimize(); win.setOpacity(1); } else win.minimize(); } else win.show(); count(); });
   win.on("close", () => leave());
-  win.on("closed", () => { win = null; view = null; band?.webContents?.close(); band = null; bandReady = false; });
+  win.on("closed", () => { win = null; view = null; band?.webContents?.close(); note?.webContents?.close(); band = note = null; bandReady = noteReady = false; });
   win.on("focus", () => { tell("changed"); });
   win.loadURL("lume://app/index.html");
 }
