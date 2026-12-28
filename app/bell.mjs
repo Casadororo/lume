@@ -24,24 +24,29 @@ export const boot = on => { if (!WINDOWS) return session(on); if (on !== undefin
 
 // open() shows the app. window() is the window, if there is one. play() makes the sound.
 export function bell({ open, window, play }) {
-  let tray = null, count = 0, rang = 0;
-  // Linux shows a change in the menu, also a tick, only when it is given again
-  const menu = () => tray?.setContextMenu(Menu.buildFromTemplate([
+  let tray = null, count = 0, rang = 0, said = "";
+  // Linux shows a change in the menu, also a tick, only when it is given again. Ubuntu then takes the menu down and builds it anew, even under the pointer, so it is given only when it says something else
+  const menu = () => { const now = JSON.stringify([count, prefs().sound, boot()]); if (!tray || now === said) return; said = now; tray.setContextMenu(Menu.buildFromTemplate([
     { label: count ? `Abrir o Lume (${count} ${count === 1 ? "novidade" : "novidades"})` : "Abrir o Lume", click: () => open() }, { type: "separator" },
-    { label: "Tocar um som quando chegar algo", type: "checkbox", checked: prefs().sound, click: i => { setPrefs({ sound: i.checked }); menu(); } },
-    { label: `Abrir junto com o ${WINDOWS ? "Windows" : "computador"}`, type: "checkbox", checked: boot(), click: i => { boot(i.checked); menu(); } }, { type: "separator" },
-    { label: "Sair", click: () => { setPrefs({ left: true }); app.quit(); } } ]));
-  function mark(n = count) {
-    count = n; const w = window(), text = n ? `Lume: ${n} ${n === 1 ? "novidade" : "novidades"}` : "Lume";
+    { label: "Tocar um som quando chegar algo", type: "checkbox", checked: prefs().sound, click: i => { setPrefs({ sound: i.checked }); said = ""; menu(); } },
+    { label: `Abrir junto com o ${WINDOWS ? "Windows" : "computador"}`, type: "checkbox", checked: boot(), click: i => { boot(i.checked); said = ""; menu(); } }, { type: "separator" },
+    { label: "Sair", click: () => { setPrefs({ left: true }); app.quit(); } } ])); };
+  function mark(n = count, anew = false) {
+    anew ||= n !== count; count = n; const w = window(), text = n ? `Lume: ${n} ${n === 1 ? "novidade" : "novidades"}` : "Lume";
     if (!WINDOWS) { if (!QUIET) app.setBadgeCount(n); } else if (w) w.setOverlayIcon(n ? sign(signs[nativeTheme.shouldUseDarkColorsForSystemIntegratedUI ? "dark" : "light"][Math.min(n, 10) - 1]) : null, n ? text : "");
-    if (tray) { tray.setImage(sign(signs.clock[n ? 1 : 0])); tray.setToolTip(text); menu(); }
+    if (tray) { if (anew) { tray.setImage(sign(signs.clock[n ? 1 : 0])); tray.setToolTip(text); } menu(); }
     if (QUIET) app.emit("lume:count", n);
   }
   // several in a row make one sound
   function ring(keys) {
     const sound = prefs().sound && Date.now() - rang > 8000; if (sound) rang = Date.now(); if (QUIET) app.emit("lume:ring", { keys, sound }); else if (sound) play();
   }
+  const put = () => { tray?.destroy(); tray = new Tray(sign(signs.clock[0])); tray.on("click", () => open()); said = ""; mark(count, true); };
   // when Electron is ready
-  function start() { if (QUIET) return; tray = new Tray(sign(signs.clock[0])); tray.on("click", () => open()); screen.on("display-metrics-changed", () => mark()); nativeTheme.on("updated", () => mark()); }
+  function start() {
+    if (QUIET) return; put(); screen.on("display-metrics-changed", () => mark(count, true)); nativeTheme.on("updated", () => mark(count, true));
+    // Ubuntu waits 25 seconds for the menu, asks once more, and never again: an app that stood still for long, on a busy disk, would keep an icon that opens nothing. So its icon is put there anew.
+    if (!WINDOWS) { let last = Date.now(); setInterval(() => { const late = Date.now() - last; last = Date.now(); if (late > 25000) put(); }, 5000); }
+  }
   return { start, mark, ring, menu };
 }
