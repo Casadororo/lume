@@ -230,6 +230,7 @@ async function drawCovers() {
     for (let d; store === mine && (d = store.list().find(x => x.open && !x.cover && !tried.has(hostOf(x)) && !fs.existsSync(drawing(x)) && !fs.existsSync(failed(x))));) {
       tried.add(hostOf(d)); shooting = d;
       const w = new BrowserWindow({ width: 1280, height: 720, show: false, webPreferences: { offscreen: { deviceScaleFactor: 1.5 }, partition: "covers", disableDialogs: true, sandbox: true, contextIsolation: true, nodeIntegration: false } }), wc = w.webContents, host = hostOf(d);
+      w.setContentSize(1280, 720); // Windows makes a new window no larger than the screen
       let last = null, there = false; wc.setAudioMuted(true); wc.setWebRTCIPHandlingPolicy("disable_non_proxied_udp"); wc.on("dom-ready", () => { there = true; wc.insertCSS("html { scrollbar-width: none !important; }").catch(() => {}); wc.invalidate(); }); wc.setFrameRate(10); wc.on("paint", (_e, _r, i) => { if (there) last = i; }); // before that it is the white of no page
       wc.setWindowOpenHandler(() => ({ action: "deny" }));
       wc.on("will-navigate", e => { if (new URL(e.url).hostname !== host) e.preventDefault(); });

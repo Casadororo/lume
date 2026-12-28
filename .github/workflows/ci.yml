@@ -40,7 +40,9 @@ jobs:
       - run: node node_modules/electron/install.js
       - run: npm run smoke
       - run: npm run guard
+        if: ${{ !cancelled() }} # each check tells its own result
       # The installed command runs in the Node inside Electron, which is not the one of the machine.
       - name: npm test, in the Node of the app
+        if: ${{ !cancelled() }}
         shell: bash
         run: ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/electron.exe --test test/store.test.mjs test/cli.test.mjs
