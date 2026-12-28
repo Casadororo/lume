@@ -5,7 +5,8 @@ set -euo pipefail
 [ -n "${CI:-}" ] || { echo "this installs and removes Lume for real: only in the CI"; exit 1; }
 # a screen and a session of its own, with nothing behind
 [ -n "${IN_SESSION:-}" ] || exec env IN_SESSION=1 xvfb-run -a -s "-screen 0 1920x1200x24" dbus-run-session -- "$0" "$@"
-never() { echo "never: $1"; exit 1; }
+# a failure says what was running, what the system refused, and the words of the app when it is started by hand
+never() { echo "never: $1"; { pgrep -af lume-app; ls -R "$work/vault/.lume" "$HOME/.config/lume"; sudo aa-status | grep -c lume-app; sudo dmesg | grep -i "apparmor.*lume" | tail -5; pkill -f "^/opt/Lume/lume-app"; sleep 2; ELECTRON_ENABLE_LOGGING=1 timeout 12 /opt/Lume/lume-app --tray 2>&1 | tail -30; } || true; exit 1; }
 until_() { local what=$1 i; shift; for ((i = 0; i < 360; i++)); do if "$@" > /dev/null 2>&1; then echo "ok: $what"; return; fi; sleep .25; done; never "$what"; }
 gone() { ! pgrep -f "^/opt/Lume/lume-app" > /dev/null; }
 work=$(mktemp -d); mkdir -p "$work/vault" "$work/page" ~/.config/lume
@@ -24,7 +25,7 @@ said=$(lume deliver page --title Hello --project ci); [[ $said == "Nothing chang
 lume notify $'one\ntwo $(echo INJECTED) `id`' --project ci
 grep -qF '"one\ntwo $(echo INJECTED) `id`"' vault/ci/.avisos.jsonl || never "the words of a notice as they were"
 drawn=vault/.lume/capas/ci/hello-1.jpg; until_ "the app drew the page" test -s $drawn; sleep 1
-read -r r g b < <(convert $drawn -gravity south -crop 1x1+0+40 -format "%[fx:round(255*u.r)] %[fx:round(255*u.g)] %[fx:round(255*u.b)]" info:)
+read -r r g b < <(convert $drawn -gravity south -crop 1x1+0+40 -format "%[fx:round(255*u.r)] %[fx:round(255*u.g)] %[fx:round(255*u.b)]\n" info:)
 (( (r > 216 ? r - 216 : 216 - r) + (g > 67 ? g - 67 : 67 - g) + (b > 42 ? b - 42 : 42 - b) <= 30 )) || never "the picture is the one of the page, not $r $g $b"
 until_ "the dock got its number" grep -A9 "application://lume.desktop" dock; grep -q "int64 2" dock || never "two are new"
 # what shows a page is held by the sandbox of Chromium
