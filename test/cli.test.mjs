@@ -30,3 +30,11 @@ test("the agent sends a notice, and knows when the person turned the sound off",
   const run = (...a) => spawnSync(process.execPath, [cli, ...a], { cwd: root, env, encoding: "utf8" }); assert.match(run("notify", "Preciso de você", "--project", "p").stdout, /The person is told, for p/); assert.match(run("notify", "a", "b", "--project", "p").stderr, /words with spaces in quotes/); assert.match(run("notify", "--project", "p").stderr, /say something/);
   fs.mkdirSync(env.LUME_DATA); fs.writeFileSync(path.join(env.LUME_DATA, "avisar.json"), '{"on":false}'); assert.match(run("notify", "Acabei", "--project", "p").stdout, /without a sound/); assert.equal(fs.readFileSync(path.join(root, "vault", "p", ".avisos.jsonl"), "utf8").trim().split("\n").length, 2);
 });
+test("the program of a delivery is a whole path of this computer, and starts by itself", async t => {
+  const { isHere, launch } = await import("../app/run.mjs"); for (const f of ["C:\\a b\\x.exe", "c:/x.exe"]) { assert.ok(isHere(f, true), f); assert.equal(isHere(f, false), false, f); }
+  for (const f of ["/opt/a b/x", "/x"]) { assert.ok(isHere(f, false), f); assert.equal(isHere(f, true), false, f); } for (const f of ["\\\\server\\x", "//server/x", "https://a.example", "x", "", "/a\u202Eb", "/a\nb", "C:\\a\u202Eb"]) for (const w of [true, false]) assert.equal(isHere(f, w), false, f);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "lume-")); t.after(() => sweep(root)); const f = path.join(root, "x y.sh"), opened = [], open = async f => { opened.push(f); return "opened"; }; fs.writeFileSync(f, "#!/bin/sh\npwd > ran.part; mv ran.part ran\n");
+  assert.equal(await launch(f, open), "opened", "what may not be executed is opened, and so is everything on Windows"); assert.deepEqual(opened, [f]); if (process.platform === "win32") return;
+  fs.chmodSync(f, 0o755); assert.equal(await launch(f, open), ""); for (let i = 0; i < 100 && !fs.existsSync(path.join(root, "ran")); i++) await new Promise(y => setTimeout(y, 50)); assert.equal(fs.readFileSync(path.join(root, "ran"), "utf8").trim(), fs.realpathSync(root), "it starts in its own folder"); assert.equal(opened.length, 1);
+  fs.writeFileSync(f, "#!/not/here\n"); assert.match(await launch(f, open), /ENOENT/, "and says why when it does not");
+});

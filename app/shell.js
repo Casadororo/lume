@@ -84,7 +84,7 @@ function news() {
     return el("li", {}, d(x) ? el("button", { onclick: () => { box.hidePopover(); goTo(`${x.project}/${x.id}`); } }, ...inside) : el("div", {}, ...inside)); };
   const check = (key, name) => { const i = el("input", { type: "checkbox", checked: home.bell[key], onchange: () => app.prefs({ [key]: i.checked }) }); return el("label", {}, i, name); };
   fill(box, home.notices.length ? el("ol", {}, ...home.notices.map(row)) : el("p", { className: "hint" }, "Nada chegou ainda. O que o agente entregar, ou o recado que ele mandar, aparece aqui."),
-    el("div", { className: "how" }, check("sound", "Tocar um som quando chegar algo"), check("boot", "Abrir junto com o Windows"), el("button", { className: "bare", onclick: () => app.trySound() }, "Ouvir o som"),
+    el("div", { className: "how" }, check("sound", "Tocar um som quando chegar algo"), check("boot", `Abrir junto com o ${navigator.platform.startsWith("Win") ? "Windows" : "computador"}`), el("button", { className: "bare", onclick: () => app.trySound() }, "Ouvir o som"),
       el("p", {}, "Fechar a janela não desliga o Lume. Para desligar, clique com o botão direito no ícone ao lado do relógio e escolha Sair.")));
   if (box.querySelector("ol")) box.querySelector("ol").scrollTop = top;
 }

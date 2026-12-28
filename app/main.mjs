@@ -14,14 +14,15 @@ import { Store, chosen, flat, isName } from "../src/store.mjs";
 import { choose, data, folder, prefs, setPrefs } from "../src/where.mjs";
 import { bell, boot } from "./bell.mjs";
 import { writeCommand } from "./command.mjs";
+import { isHere, launch } from "./run.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url)), QUIET = !!process.env.LUME_QUIET;
 const privileges = { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true };
 protocol.registerSchemesAsPrivileged([{ scheme: "lume", privileges }, { scheme: "entrega", privileges }]);
 fs.mkdirSync(data(), { recursive: true }); app.setPath("userData", data());
 // the appId of package.json: with another one Windows would hold two apps. An app with data of its own, for a test, is another one.
-if (process.env.LUME_DATA) app.setAppUserModelId("lume.teste"); else app.setAppUserModelId("vitrine");
-if (QUIET) app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion"); // a window outside the screen is still drawn
+if (process.platform === "win32") app.setAppUserModelId(process.env.LUME_DATA ? "lume.teste" : "vitrine");
+if (QUIET) app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion"); // a window outside the screen is still drawn. Linux does not draw one, so there the tests have a screen of their own (see README.md)
 
 const TYPES = { html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", json: "application/json", map: "application/json", txt: "text/plain; charset=utf-8", md: "text/plain; charset=utf-8", csv: "text/csv; charset=utf-8", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", avif: "image/avif", ico: "image/x-icon", woff2: "font/woff2", woff: "font/woff", ttf: "font/ttf", otf: "font/otf", wasm: "application/wasm", mp3: "audio/mpeg", ogg: "audio/ogg", wav: "audio/wav", m4a: "audio/mp4", mp4: "video/mp4", webm: "video/webm", pdf: "application/pdf", glb: "model/gltf-binary", gltf: "model/gltf+json" };
 const type = f => TYPES[path.extname(f).slice(1).toLowerCase()] || "application/octet-stream";
@@ -285,10 +286,10 @@ ask("again", () => view?.webContents.reload());
 ask("place", r => { const other = frame?.round !== r.round; frame = r; laid(); if (other && waiting().length) strip(); if (view) view.setBorderRadius(r.round ? 6 : 0); if (view) view.setBounds({ x: Math.round(r.x), y: Math.round(r.y), width: Math.max(0, Math.round(r.width)), height: Math.max(0, Math.round(r.height)) }); });
 ask("pass", (d, on) => { known(d); seen.passed ||= {}; if (on) seen.passed[keyOf(d)] = { n: d.n, given: held(d) }; else delete seen.passed[keyOf(d)]; remember(); tell("changed"); });
 ask("seen-all", l => { for (const d of l) { known(d); seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); } remember(); tell("changed"); });
-ask("run", async d => { const v = store.version(known(d).project, d.id, d.n); if (!v?.run) return "Esta entrega não tem o que executar."; const no = await agreed(v.run); if (no) return no; seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); remember(); return QUIET ? "" : shell.openPath(v.run); });
+ask("run", async d => { const v = store.version(known(d).project, d.id, d.n); if (!v?.run) return "Esta entrega não tem o que executar."; const no = await agreed(v.run); if (no) return no; seen[`${d.project}/${d.id}`] = Math.max(seen[`${d.project}/${d.id}`] || 0, d.n); remember(); return QUIET ? "" : launch(v.run, shell.openPath); });
 // A program runs outside of everything that holds a page, so the first time the person sees which one it is, whole, and says yes.
 async function agreed(f) {
-  if (!/^[a-z]:[\\/][^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*$/iu.test(f)) return "O programa desta entrega não está neste computador, então o Lume não o abre."; if (!fs.existsSync(f)) return `O programa não está mais aqui: ${f}`; if (prefs().ran.includes(f)) return "";
+  if (!isHere(f)) return "O programa desta entrega não está neste computador, então o Lume não o abre."; if (!fs.existsSync(f)) return `O programa não está mais aqui: ${f}`; if (prefs().ran.includes(f)) return "";
   const { response } = await dialog.showMessageBox(win, { type: "warning", title: "Lume", message: "Executar este programa?", detail: `${f}\n\nEle roda fora do Lume, com acesso aos seus arquivos. O Lume só pergunta na primeira vez de cada programa.`, buttons: ["Executar", "Cancelar"], defaultId: 1, cancelId: 1, noLink: true });
   if (response !== 0) return "Nada foi executado."; setPrefs({ ran: [...prefs().ran, f] }); return "";
 }
@@ -332,12 +333,12 @@ ipcMain.on("answer", (e, key, value, said, was) => fromPage(e, () => {
 
 // The window. It is made again each time it opens, so while only the icon is there the app takes little room. behind: only its button in the taskbar, with the number.
 function open({ behind = false } = {}) {
-  win = new BrowserWindow({ width: 1500, height: 940, minWidth: 860, minHeight: 560, show: false, title: "Lume", autoHideMenuBar: true, backgroundColor: nativeTheme.shouldUseDarkColors ? "#2b3130" : "#d8dddc", titleBarStyle: "hidden", titleBarOverlay: controls(), ...(QUIET && { x: -8000, y: 0, skipTaskbar: true, focusable: false }),
+  win = new BrowserWindow({ width: 1500, height: 940, minWidth: 860, minHeight: 560, show: false, title: "Lume", autoHideMenuBar: true, backgroundColor: nativeTheme.shouldUseDarkColors ? "#2b3130" : "#d8dddc", titleBarStyle: "hidden", titleBarOverlay: controls(), ...(QUIET && { x: process.platform === "win32" ? -8000 : 0, y: 0, skipTaskbar: true, focusable: false }),
     webPreferences: { preload: path.join(here, "shell.cjs"), autoplayPolicy: "no-user-gesture-required", sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } });
   win.removeMenu();
   win.webContents.on("will-navigate", e => e.preventDefault()); win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("before-input-event", (_e, k) => { if (k.type === "keyDown" && k.key === "F12") win.webContents.toggleDevTools(); });
-  win.once("ready-to-show", () => { if (QUIET) win.showInactive(); else if (behind) { win.setOpacity(0); win.showInactive(); win.minimize(); win.setOpacity(1); } else win.show(); count(); });
+  win.once("ready-to-show", () => { if (QUIET) win.showInactive(); else if (behind) { if (process.platform === "win32") { win.setOpacity(0); win.showInactive(); win.minimize(); win.setOpacity(1); } else win.minimize(); } else win.show(); count(); });
   win.on("close", () => leave());
   win.on("closed", () => { win = null; view = null; band?.webContents?.close(); band = null; bandReady = false; });
   win.on("focus", () => { tell("changed"); });
@@ -350,7 +351,7 @@ const CALLED = "--from-command", first = app.requestSingleInstanceLock();
 if (!first) app.quit();
 else if (process.argv.includes(CALLED)) { app.relaunch({ args: process.argv.slice(1).filter(a => a !== CALLED) }); app.quit(); }
 else {
-  // `--tray` is the command of the agent, or Windows at its start: only the icon beside the clock, no window
+  // `--tray` is the command of the agent, or the system at its start: only the icon beside the clock, no window
   app.on("second-instance", (_e, argv) => { if (!argv.includes("--tray")) show(); else { const f = folder(); if (!store && f && fs.existsSync(f)) use(f); else { tell("changed"); drawCovers(); check(); } } });
   app.on("select-client-certificate", (e, _w, _u, _l, use) => { e.preventDefault(); use(); }); // a site that asks who the person is gets no certificate of theirs
   app.on("window-all-closed", () => { /* it stays beside the clock, and tells what arrives */ });
