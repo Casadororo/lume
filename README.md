@@ -2,7 +2,7 @@
 <h1 align="center">Lume</h1>
 <p align="center"><b>Your agent has something to show you.</b><br>
 An app for Windows and Ubuntu where a coding agent delivers whole web pages, and you look, choose and comment.</p>
-<p align="center"><a href="https://casadororo.github.io/lume/">Site</a> · <a href="https://github.com/Casadororo/lume/releases/latest">Download</a> · <a href="docs/manual.md">Manual (in Portuguese)</a></p>
+<p align="center"><a href="https://github.com/Casadororo/lume/releases/latest/download/Lume-Setup.exe"><b>Download for Windows</b></a> · <a href="https://github.com/Casadororo/lume/releases/latest/download/lume-amd64.deb"><b>Download for Ubuntu</b></a> · <a href="https://casadororo.github.io/lume/">Site</a> · <a href="docs/manual.md">Manual (in Portuguese)</a></p>
 
 ![The window of Lume: a delivered page stands large on a wall of its own colour, and another new page waits below](docs/pages.webp)
 
@@ -38,45 +38,50 @@ English.
 
 ## Install
 
-### Windows
+| System | File | How |
+|---|---|---|
+| Windows 10 and 11, 64-bit | [`Lume-Setup.exe`](https://github.com/Casadororo/lume/releases/latest/download/Lume-Setup.exe) | Run it |
+| Ubuntu 24.04, 64-bit | [`lume-amd64.deb`](https://github.com/Casadororo/lume/releases/latest/download/lume-amd64.deb) | `sudo apt install ./lume-amd64.deb` |
 
-Download [`Lume-Setup.exe`](https://github.com/Casadororo/lume/releases/latest/download/Lume-Setup.exe), for 64-bit Windows 10 and
-11. Before you run it, you can check that it is the file this repository published: what this prints is what stands in
-[`Lume-Setup.exe.sha256`](https://github.com/Casadororo/lume/releases/latest/download/Lume-Setup.exe.sha256).
+**On Windows** it installs for your user only, with no administrator. The installer is not code-signed, so SmartScreen may say it does
+not know it: "More info", then "Run anyway".
+
+**On Ubuntu** the password is for what an app cannot do alone there: Ubuntu lets a browser build its sandbox only when a profile of
+AppArmor names it, and the package brings the one of Lume.
+
+<details><summary>Check that the file is the one this repository published</summary>
+
+Each file has its SHA-256 beside it in the [release](https://github.com/Casadororo/lume/releases/latest). On Windows, what this prints
+is what stands in `Lume-Setup.exe.sha256`:
 
 ```powershell
 certutil -hashfile Lume-Setup.exe SHA256
 ```
 
-It installs for your user only, with no administrator. The installer is **not code-signed**, so Windows SmartScreen may say it does
-not know it: "More info", then "Run anyway".
-
-### Ubuntu
-
-Download [`lume-amd64.deb`](https://github.com/Casadororo/lume/releases/latest/download/lume-amd64.deb), for 64-bit Ubuntu 24.04.
-[`lume-amd64.deb.sha256`](https://github.com/Casadororo/lume/releases/latest/download/lume-amd64.deb.sha256) lies beside it, and
-`sha256sum -c lume-amd64.deb.sha256` checks one against the other.
+On Ubuntu, with both files in the same folder:
 
 ```sh
-sudo apt install ./lume-amd64.deb
+sha256sum -c lume-amd64.deb.sha256
 ```
 
-The password is for what an app cannot do alone there: Ubuntu lets a browser build its sandbox only when a profile of AppArmor names
-it, and the package brings the one of Lume.
+</details>
 
-### Then
-
+### The first time
 
 1. Open Lume and choose the folder where the deliveries will live. One folder serves all your projects.
-2. In **Pasta e agente** (folder and agent), at the top, click **Copiar instruções do agente** (copy the instructions) and paste them into the project's `CLAUDE.md` or `AGENTS.md`.
+2. In **Pasta e agente** (folder and agent), at the top, click **Copiar instruções do agente** (copy the instructions) and paste them
+   into the project's `CLAUDE.md` or `AGENTS.md`.
 3. Ask your agent for something worth looking at.
 
-The `lume` command is ready after the app opens for the first time (on Ubuntu, once it is installed). `lume --help` shows all of it. When there is a newer
-version, a button at the top of the window takes you to it: run the new installer, and your deliveries and comments stay.
+The `lume` command is there once the app has opened for the first time (on Ubuntu, once it is installed). `lume --help` shows all of it.
 
-Closing the window leaves Lume beside the clock, so that it can tell you what arrives: right-click its icon and choose **Sair** to quit.
-To remove it, use Windows Settings > Apps, or `sudo apt remove lume`. Your deliveries stay in their folder, and the settings of Lume in
-`%APPDATA%\lume` or `~/.config/lume`.
+### Later
+
+- **A newer version** shows as a button at the top of the window, which takes you to it. Install it over this one: your deliveries and
+  comments stay.
+- **Closing the window** leaves Lume beside the clock, so that it can tell you what arrives. Right-click its icon and choose **Sair** to quit.
+- **To remove it**, use Windows Settings > Apps, or `sudo apt remove lume`. Your deliveries stay in their folder, and the settings of
+  Lume in `%APPDATA%\lume` or `~/.config/lume`.
 
 ## How a page asks
 
