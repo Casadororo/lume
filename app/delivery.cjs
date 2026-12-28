@@ -1,7 +1,7 @@
 // Runs beside the page of a delivery. The page gets lume.answer(key, value), lume.answers() and lume.watch(f), and the marks of whatever
 // carries data-lume. An answer waits in the app, marked in the page, until the person saves it or puts it back.
 const { contextBridge, ipcRenderer, webFrame } = require("electron");
-let { answers = {} } = ipcRenderer.sendSync("answers") || {}, last = null; const watchers = [];
+let { answers = {}, notes = [] } = ipcRenderer.sendSync("answers") || {}, last = null; const watchers = [];
 
 const clean = (s, n = 160) => String(s || "").trim().replace(/\s+/g, " ").slice(0, n);
 const near = el => { for (let e = el, i = 0; e && i < 4; e = e.parentElement, i++) { const t = clean(e.getAttribute?.("aria-label") || e.getAttribute?.("alt") || e.innerText, 120); if (t) return t; } return ""; };
@@ -29,18 +29,62 @@ function spot(key, value) {
 }
 const named = (key, value) => { const s = spot(key, value); return s && { question: questionOf(s.b || s.g.querySelector("button,input,select,textarea,[data-value]") || s.g), choice: s.b ? choiceOf(s.b) : "" }; };
 
-// ---- a choice that asks for words: "good, but change something". The app then has a field for them in its strip. It does not
-// stand in the page, because a page can write in whatever stands in it, and what is written there is told to the agent as the words of the person.
+// ---- a choice that asks for words: "good, but change something". The app then opens a balloon at the option, with a field. The
+// field does not stand in the page, because a page can write in whatever stands in it, and what is written there is told to the agent as the words of the person.
 // The page says so with data-text on the choice (what it holds is the hint in the field). In a page that does not, the words of the choice tell.
 const ASKS = /\b(i(['’]ll| will)? (write|say|explain|tell)|write (it|why|what|below)|something (else|different)|(change|fix) something|but (change|fix)|(eu )?(escrevo|escrever|explico|explicar)|outra coisa|algo diferente|(mudar?|mude|ajustar?|trocar?) (algo|alguma coisa|uma coisa)|mas (mud|ajust|troc)[a-z]+)\b|^(other|outr[oa])\W*$/i;
 const OWN = "textarea,input[type=text],input:not([type]),[contenteditable]";
-function asks(key, value) {
+function asking(key, value) {
   for (const v of [value].flat()) {
-    const s = plain(v) && spot(key, v); if (!s?.b) continue; const own = s.b.closest("[data-text]"); if (own && s.g.contains(own)) return { v, hint: clean(own.dataset.text) };
-    if (ASKS.test(choiceOf(s.b)) && !s.g.querySelector(OWN) && !s.g.nextElementSibling?.matches(OWN)) return { v, hint: "" };
+    const s = plain(v) && spot(key, v); if (!s?.b) continue; const own = s.b.closest("[data-text]"); if (own && s.g.contains(own)) return { b: s.b, v, hint: clean(own.dataset.text) };
+    if (ASKS.test(choiceOf(s.b)) && !s.g.querySelector(OWN) && !s.g.nextElementSibling?.matches(OWN)) return { b: s.b, v, hint: "" };
   }
   return null;
 }
+const asks = (key, value) => { const a = asking(key, value); return a && { v: a.v, hint: a.hint }; };
+
+// ---- what the person wrote, at its option: a tag with the first words, or, while the balloon is open, its beak, its shade and a picture of it, right under it. ----
+// They hang on the option by its anchor, so the browser moves them with the page and no script runs for it: that is why the balloon does not lag when the page
+// scrolls. They stand in closed shadow roots made in the world of this file, where the page does not read them, and nothing is ever read from them.
+const pins = new Map(); let open = null, room = { w: 300, h: 112 }, looks = 0, heard = "", moves = false, resting, movedAt = -1e9;
+const css = t => { const s = new CSSStyleSheet(); s.replaceSync(t); return s; }, HOST = "all: initial !important; position: fixed !important; position-anchor: auto !important; inset: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; overflow: visible !important; position-visibility: anchors-visible !important;";
+const TAG = css(`:host { ${HOST} top: calc(anchor(bottom) - 9px) !important; left: calc(anchor(left) + 12px) !important; width: max-content !important; } :host([hidden]) { display: none !important; }
+  button { display: block; max-width: 230px; height: 25px; margin: 0; padding: 0 10px; border: 0; border-radius: 4px 12px 12px; background: #c23a10; color: #fff; font: 600 13.5px/25px system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 1px 3px rgb(0 0 0 / .3); cursor: pointer; } button:hover { background: #a42f0b; } button.none { background: #1c1f1e; } button:focus-visible { outline: 2px solid #c23a10; outline-offset: 2px; } canvas, i { display: none; }`);
+const seeing = new IntersectionObserver(l => { for (const x of l) for (const p of pins.values()) if (p.at === x.target) p.seen = x.isIntersecting; where(); });
+function pin(key) {
+  const host = document.createElement("div"), root = host.attachShadow({ mode: "closed" }), tag = document.createElement("button"), beak = document.createElement("i"), picture = document.createElement("canvas"); host.popover = "manual"; tag.type = "button"; root.append(beak, picture, tag);
+  const p = { key, host, root, tag, picture, sheet: css(""), at: null, seen: false }; pins.set(key, p); return p;
+}
+const lies = p => { const r = p.at.getBoundingClientRect(), wide = document.documentElement.clientWidth, z = webFrame.getZoomFactor(), w = room.w / z, h = room.h / z, up = r.bottom + h + 19 > innerHeight && r.top > h + 19, x = Math.max(8, Math.min(r.left, wide - w - 8)); return { z, w, h, up, x, y: up ? r.top - h - 11 : r.bottom + 11, beak: Math.max(14, Math.min(w - 14, r.left - x + Math.min(30, r.width / 2))) }; };
+function draw(p) {
+  if (p.key !== open) { p.root.adoptedStyleSheets = [TAG]; return; } const l = lies(p), to = `:host { ${HOST} ${l.up ? "bottom: calc(anchor(top) + 11px)" : "top: calc(anchor(bottom) + 11px)"} !important; left: clamp(8px, anchor(left), 100% - ${l.w + 8}px) !important; width: ${l.w}px !important; height: ${l.h}px !important; pointer-events: none !important; } :host([hidden]) { display: none !important; }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 8px; background: #1c1f1e; box-shadow: 0 2px 4px rgb(0 0 0 / .22), 0 10px 24px rgb(0 0 0 / .26); } i { position: absolute; left: ${l.beak - 6}px; ${l.up ? "bottom" : "top"}: -6px; width: 12px; height: 12px; box-sizing: border-box; background: #1c1f1e; border: 1px solid #454b49; transform: rotate(45deg); } button { display: none; }`;
+  if (p.css !== to) p.sheet.replaceSync(p.css = to); if (p.root.adoptedStyleSheets[0] !== p.sheet) p.root.adoptedStyleSheets = [p.sheet];
+}
+function hang() {
+  const had = new Set(pins.keys()); for (const { key, text } of notes) {
+    const b = asking(key, answers[key])?.b || (plain(answers[key]) && spot(key, answers[key])?.b), at = b && (b.matches("input,option") ? b.labels?.[0] || b.closest("select") || b : b); if (!at) continue; had.delete(key);
+    const p = pins.get(key) || pin(key); const r = at.getBoundingClientRect(); p.host.hidden = !(r.width && r.height); p.tag.textContent = text || "Escrever"; p.tag.className = text ? "" : "none";
+    if (p.at !== at || !p.host.isConnected) { if (p.at !== at) { if (p.at) seeing.unobserve(p.at); p.seen = false; p.at = at; seeing.observe(at); } if (!p.host.isConnected) (document.documentElement || document).append(p.host); try { p.host.hidePopover(); p.host.showPopover({ source: at }); } catch { /* the page is not there yet */ } }
+    draw(p);
+  }
+  for (const key of had) { const p = pins.get(key); seeing.unobserve(p.at); p.host.remove(); pins.delete(key); }
+  clearInterval(looks); looks = open === null ? 0 : setInterval(where, 120); where(); // the page can move its option in many ways, so while the balloon is open this looks where it stands
+}
+// Tells the app where the balloon belongs, when that is another place than before.
+function where() {
+  if (open === null || moves) return; const p = pins.get(open), l = p && !p.host.hidden ? lies(p) : null; if (l) draw(p); const s = l && { x: l.x * l.z, y: l.y * l.z, seen: p.seen }, t = JSON.stringify([open, s]); if (t !== heard) { heard = t; ipcRenderer.send("spot", open, s); }
+}
+const rests = () => { clearTimeout(resting); if (moves) { moves = false; heard = ""; movedAt = -1e9; where(); } };
+addEventListener("scroll", () => { if (open === null) return; moves = true; clearTimeout(resting); resting = setTimeout(rests, 160); if (performance.now() - movedAt > 200) { movedAt = performance.now(); ipcRenderer.send("spot", open, "moves"); } }, { capture: true, passive: true });
+addEventListener("scrollend", rests, true);
+ipcRenderer.on("notes", (_e, n) => { ({ notes, open } = n); room = { w: n.w, h: n.h }; heard = ""; hang(); });
+ipcRenderer.on("photo", async (_e, key, png) => { const p = pins.get(key), i = await createImageBitmap(new Blob([png], { type: "image/png" })); if (p) { p.picture.width = i.width; p.picture.height = i.height; p.picture.getContext("2d").drawImage(i, 0, 0); } }); // drawn, and not an address: the page may allow no pictures
+ipcRenderer.on("show", (_e, key) => { const p = pins.get(key); if (p && !p.seen) p.at.scrollIntoView({ block: "center" }); });
+addEventListener("click", e => {
+  if (!e.isTrusted) return; const p = [...pins.values()].find(p => p.host === e.target); if (!p) { if (open !== null) ipcRenderer.send("away"); return; }
+  e.stopImmediatePropagation(); e.preventDefault(); ipcRenderer.send("open", p.key, asks(p.key, answers[p.key]));
+}, true);
 // A page that does not show again what was chosen in it: the app does, with a line around the choice, until the page marks it by itself.
 function outline(key) {
   const g = document.querySelector(`[data-lume="${CSS.escape(key)}"]`) ? null : spot(key, answers[key]); if (!g) return; for (const e of g.g.querySelectorAll("[data-lume-on]")) e.removeAttribute("data-lume-on");
@@ -49,7 +93,7 @@ function outline(key) {
 }
 // The questions that stand in the page, for the app to know which of them wait for an answer.
 let told = ""; const tellAsks = () => { const l = [...document.querySelectorAll("[data-lume],[data-key]")].filter(g => g.dataset.lume || g.querySelectorAll("button,input,[data-value],[data-v]").length > 1).map(g => g.dataset.lume || g.dataset.key), s = l.join("\n"); if (l.length && s !== told) { told = s; ipcRenderer.send("asks", [...new Set(l)].slice(0, 200).map(x => x.slice(0, 120))); } };
-const dress = () => { for (const key of Object.keys(answers)) outline(key); };
+const dress = () => { for (const key of Object.keys(answers)) outline(key); hang(); };
 
 // A page may keep its choices in localStorage by itself. What stood there before the click is kept with the answer, so it can be put back.
 const kept = () => { try { if (localStorage.length > 200) return null; const all = { ...localStorage }; return Object.values(all).reduce((n, v) => n + v.length, 0) > 2e5 ? null : all; } catch { return null; } };
@@ -133,11 +177,12 @@ const selector = el => {
   }
   return out.join(" > ") || "body";
 };
-const off = () => { glass?.remove(); glass = null; removeEventListener("keydown", esc, true); };
+const off = () => { glass?.remove(); glass = null; for (const p of pins.values()) p.host.style.removeProperty("visibility"); removeEventListener("keydown", esc, true); };
 const esc = e => { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); off(); ipcRenderer.send("picked", null); } };
 
 ipcRenderer.on("pick", (_e, on) => {
   off(); if (!on) return;
+  for (const p of pins.values()) p.host.style.setProperty("visibility", "hidden", "important"); // the picture is of the page alone
   // a sheet of glass over the page takes the click, so nothing on the page reacts to it
   glass = document.createElement("div"); glass.popover = "manual";
   glass.style.cssText = "all:initial;position:fixed;inset:0;width:100vw;height:100vh;margin:0;border:0;padding:0;background:transparent;cursor:crosshair;z-index:2147483647;overflow:hidden";
