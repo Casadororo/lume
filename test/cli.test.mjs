@@ -1,6 +1,6 @@
 import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import { spawnSync } from "node:child_process"; import { fileURLToPath } from "node:url";
 import { sweep } from "../src/store.mjs";
-process.env.LUME_QUIET = "1"; // the command opens no app from here
+process.env.LUME_QUIET = "1"; process.env.DISPLAY ||= ":0"; // the command opens no app from here, and says what it says where there is a screen
 const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), "../src/cli.mjs");
 test("deliver from a worktree goes to its repository, and feedback comes back", t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "lume-")); t.after(() => sweep(root));
@@ -36,5 +36,6 @@ test("the program of a delivery is a whole path of this computer, and starts by 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "lume-")); t.after(() => sweep(root)); const f = path.join(root, "x y.sh"), opened = [], open = async f => { opened.push(f); return "opened"; }; fs.writeFileSync(f, "#!/bin/sh\npwd > ran.part; mv ran.part ran\n");
   assert.equal(await launch(f, open), "opened", "what may not be executed is opened, and so is everything on Windows"); assert.deepEqual(opened, [f]); if (process.platform === "win32") return;
   fs.chmodSync(f, 0o755); assert.equal(await launch(f, open), ""); for (let i = 0; i < 100 && !fs.existsSync(path.join(root, "ran")); i++) await new Promise(y => setTimeout(y, 50)); assert.equal(fs.readFileSync(path.join(root, "ran"), "utf8").trim(), fs.realpathSync(root), "it starts in its own folder"); assert.equal(opened.length, 1);
+  fs.writeFileSync(f, "%PDF-1.7\n"); assert.equal(await launch(f, open), "opened", "a document that may be executed is still a document");
   fs.writeFileSync(f, "#!/not/here\n"); assert.match(await launch(f, open), /ENOENT/, "and says why when it does not");
 });

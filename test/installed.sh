@@ -33,8 +33,7 @@ until_ "a window" pgrep -f "^/opt/Lume/lume-app --type=renderer"
 if pgrep -af -- "--no-sandbox"; then never "the sandbox is on"; fi
 for p in $(pgrep -f "^/opt/Lume/lume-app --type=renderer"); do grep -qP "^Seccomp:\t2" "/proc/$p/status" && [ "$(readlink "/proc/$p/ns/user")" != "$(readlink /proc/self/ns/user)" ] || never "the sandbox holds $p"; done
 
-pkill -f "^/opt/Lume/lume-app" || true; until_ "it ended" gone
-sudo apt-get remove -y lume
+sudo apt-get remove -y lume; until_ "the app that was open ended" gone
 for f in /opt/Lume /usr/bin/lume /usr/bin/lume-app /etc/apparmor.d/lume-app /usr/share/applications/lume.desktop; do [ ! -e "$f" ] || never "$f is gone"; done
 [ -f vault/ci/hello/v1/index.html ] || never "the deliveries stay"
 echo "installed: ok"

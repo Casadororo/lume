@@ -82,6 +82,8 @@ let code = 1;
   await until(async () => /2 escolhas por salvar, falta 1 resposta$/.test(await waitsFor()), "it waits for an answer"); await js2("document.querySelector('.piece[data-key=\"p/third\"] .done').click()"); await until(async () => await third("x.passed && !owes(x)") && !await waitsFor(), "marked as seen, it leaves them");
   await js2("app.pass({ project: 'p', id: 'third', n: 1 }, false)"); await until(waitsFor, "and it can come back"); await js2("goTo('p/third')"); await until(() => js2("!!document.querySelector('#bar .done')"), "the same button beside the page"); await js2("document.querySelector('#bar .done').click()"); await until(async () => await js2("!at") && !await waitsFor(), "it closes the page too");
   s.say("p", { kind: "answer", delivery: "third", version: 1, key: "cut", value: "thin" }); await until(() => third("x.lacks === 0"), "it was answered");
+  // Linux says no error for a folder that goes away, so the app has to look (on Windows it is an error of the watcher)
+  if (process.platform === "linux") { fs.renameSync(s.root, `${s.root}-away`); await until(() => js2(`home.lost === ${JSON.stringify(s.root)}`), "the folder is gone, and the window says so"); }
   code = 0; console.log("smoke: ok");
 } catch (e) { console.error("smoke:", e); }
 clearTimeout(stop); process.on("exit", () => { sweep(root); }); app.exit(code); })();

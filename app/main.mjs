@@ -74,8 +74,9 @@ function use(dir) {
   try { seen = JSON.parse(fs.readFileSync(STATE(), "utf8")) || {}; } catch { /* the first time */ }
   try { drafts = JSON.parse(fs.readFileSync(DRAFTS(), "utf8")) || {}; } catch { drafts = {}; } for (const k of Object.keys(drafts)) { const [p, i, n] = k.split("/"); if (!store.head(p, i, +n) || typeof drafts[k]?.given !== "object" || !drafts[k].given) delete drafts[k]; }
   try {
-    watcher = fs.watch(store.root, { recursive: true }, () => { clearTimeout(soon); soon = setTimeout(() => { tell("changed"); drawCovers(); check(); }, 250); });
-    watcher.on("error", () => { watcher?.close(); watcher = null; if (store && !fs.existsSync(store.root)) { leave(); lost = store.root; store = null; } tell("changed"); });
+    const gone = () => { watcher?.close(); watcher = null; if (store && !fs.existsSync(store.root)) { leave(); lost = store.root; store = null; } tell("changed"); };
+    watcher = fs.watch(store.root, { recursive: true }, () => { clearTimeout(soon); soon = setTimeout(() => { if (store && !fs.existsSync(store.root)) return gone(); tell("changed"); drawCovers(); check(); }, 250); });
+    watcher.on("error", gone); // of a folder that went away Windows says an error, and Linux only that something changed
   } catch { /* the list is still read when the window comes back */ }
   drawCovers(); check(); return true;
 }
@@ -224,20 +225,23 @@ function go(d) {
 }
 
 // A delivery without a cover gets one: its page is opened once, unseen, without sound or network and with a memory of its own, and photographed.
-const tried = new Set(), failed = d => `${drawing(d)}.nao`; let drawingNow = false, shooting = null;
+// a computer that is busy can miss the time of a page, so a page has two tries before it stays without a picture
+const tries = new Map(), failed = d => `${drawing(d)}.nao`; let drawingNow = false, shooting = null;
 async function drawCovers() {
   if (drawingNow || !store || !app.isReady()) return; const mine = store; drawingNow = true;
   try {
-    for (let d; store === mine && (d = store.list().find(x => x.open && !x.cover && !tried.has(hostOf(x)) && !fs.existsSync(drawing(x)) && !fs.existsSync(failed(x))));) {
-      tried.add(hostOf(d)); shooting = d;
+    for (let d; store === mine && (d = store.list().find(x => x.open && !x.cover && !(tries.get(hostOf(x)) > 1) && !fs.existsSync(drawing(x)) && !fs.existsSync(failed(x))));) {
+      tries.set(hostOf(d), (tries.get(hostOf(d)) || 0) + 1); shooting = d;
       const w = new BrowserWindow({ width: 1280, height: 720, show: false, webPreferences: { offscreen: { deviceScaleFactor: 1.5 }, partition: "covers", disableDialogs: true, sandbox: true, contextIsolation: true, nodeIntegration: false } }), wc = w.webContents, host = hostOf(d);
       w.setContentSize(1280, 720); // Windows makes a new window no larger than the screen
-      let last = null, there = false; wc.setAudioMuted(true); wc.setWebRTCIPHandlingPolicy("disable_non_proxied_udp"); wc.on("dom-ready", () => { there = true; wc.insertCSS("html { scrollbar-width: none !important; }").catch(() => {}); wc.invalidate(); }); wc.setFrameRate(10); wc.on("paint", (_e, _r, i) => { if (there) last = i; }); // before that it is the white of no page
+      let last = null, there = false; const wait = ms => new Promise(y => setTimeout(y, ms)); wc.setAudioMuted(true); wc.setWebRTCIPHandlingPolicy("disable_non_proxied_udp"); wc.on("dom-ready", () => { there = true; wc.insertCSS("html { scrollbar-width: none !important; }").catch(() => {}); wc.invalidate(); }); wc.setFrameRate(10); wc.on("paint", (_e, _r, i) => { if (there && !i.isEmpty()) last = i; }); // before that it is the white of no page
       wc.setWindowOpenHandler(() => ({ action: "deny" }));
       wc.on("will-navigate", e => { if (new URL(e.url).hostname !== host) e.preventDefault(); });
       try {
-        await Promise.race([wc.loadURL(`entrega://${host}/${d.open}`), new Promise(y => setTimeout(y, 12000))]); await new Promise(y => setTimeout(y, 2500));
-        if (store === mine) { fs.mkdirSync(path.dirname(drawing(d)), { recursive: true }); if (last && !last.isEmpty()) { fs.writeFileSync(drawing(d), last.toJPEG(86)); tell("changed"); } else fs.writeFileSync(failed(d), ""); }
+        await Promise.race([wc.loadURL(`entrega://${host}/${d.open}`), wait(12000)]);
+        // a page that stands still is painted once, and on a busy computer that picture can be an empty one. Asking for another does not always bring it; to stop the painting and start it again does
+        for (let i = 0; there && !last && i < 10; i++) { await wait(500); if (!last) { wc.stopPainting(); wc.startPainting(); } } await wait(2500);
+        if (store === mine) { fs.mkdirSync(path.dirname(drawing(d)), { recursive: true }); if (last) { fs.writeFileSync(drawing(d), last.toJPEG(86)); tell("changed"); } else if (tries.get(hostOf(d)) > 1) fs.writeFileSync(failed(d), ""); }
       } catch { /* it stays without a picture */ }
       if (!w.isDestroyed()) w.destroy();
     }

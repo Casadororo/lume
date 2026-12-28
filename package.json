@@ -97,6 +97,7 @@
         "libasound2t64 | libasound2"
       ],
       "fpm": [
+        "--before-remove=assets/leave.sh",
         "assets/lume.sh=/usr/bin/lume"
       ]
     },

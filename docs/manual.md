@@ -31,7 +31,7 @@ você tenha escolhido **Sair**.
 3. Em **Pasta e agente**, no alto da janela, clique em **Copiar instruções do agente** e cole no `CLAUDE.md` do projeto.
 
 O comando `lume`, que o agente usa, aparece quando o app abre pela primeira vez (no Ubuntu, já na instalação). `lume --help` mostra tudo. Quando sai uma versão
-nova, um botão no alto da janela leva à página de download: instale a nova por cima, e as entregas e os comentários ficam. Desinstalar
+nova, um botão no alto da janela leva à página de download: instale a nova por cima (no Ubuntu, o Lume fecha durante a troca, e você o abre de novo), e as entregas e os comentários ficam. Desinstalar
 também não apaga a pasta das entregas.
 
 O app se chamava Vitrine: onde o comando `vitrine` já existia ele continua, e uma pasta daquela época abre como está (nela, `.lume` se

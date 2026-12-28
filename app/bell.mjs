@@ -25,10 +25,11 @@ export const boot = on => { if (!WINDOWS) return session(on); if (on !== undefin
 // open() shows the app. window() is the window, if there is one. play() makes the sound.
 export function bell({ open, window, play }) {
   let tray = null, count = 0, rang = 0;
+  // Linux shows a change in the menu, also a tick, only when it is given again
   const menu = () => tray?.setContextMenu(Menu.buildFromTemplate([
     { label: count ? `Abrir o Lume (${count} ${count === 1 ? "novidade" : "novidades"})` : "Abrir o Lume", click: () => open() }, { type: "separator" },
-    { label: "Tocar um som quando chegar algo", type: "checkbox", checked: prefs().sound, click: i => setPrefs({ sound: i.checked }) },
-    { label: `Abrir junto com o ${WINDOWS ? "Windows" : "computador"}`, type: "checkbox", checked: boot(), click: i => boot(i.checked) }, { type: "separator" },
+    { label: "Tocar um som quando chegar algo", type: "checkbox", checked: prefs().sound, click: i => { setPrefs({ sound: i.checked }); menu(); } },
+    { label: `Abrir junto com o ${WINDOWS ? "Windows" : "computador"}`, type: "checkbox", checked: boot(), click: i => { boot(i.checked); menu(); } }, { type: "separator" },
     { label: "Sair", click: () => { setPrefs({ left: true }); app.quit(); } } ]));
   function mark(n = count) {
     count = n; const w = window(), text = n ? `Lume: ${n} ${n === 1 ? "novidade" : "novidades"}` : "Lume";
