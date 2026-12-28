@@ -12,6 +12,7 @@
   "private": true,
   "type": "module",
   "main": "app/main.mjs",
+  "desktopName": "lume.desktop",
   "bin": {
     "lume": "src/cli.mjs"
   },
@@ -23,6 +24,7 @@
     "icon": "electron assets/icon.mjs",
     "sound": "node assets/sound.mjs",
     "dist": "node assets/command.mjs && electron-builder --win nsis --publish never",
+    "dist:linux": "electron-builder --linux deb --x64 --publish never",
     "pictures": "electron demo/pictures.mjs"
   },
   "devDependencies": {
@@ -69,6 +71,35 @@
       "include": "assets/installer.nsh",
       "deleteAppDataOnUninstall": false,
       "packElevateHelper": false
+    },
+    "linux": {
+      "target": "deb",
+      "executableName": "lume-app",
+      "syncDesktopName": true,
+      "icon": "assets/icon.svg",
+      "category": "Development",
+      "synopsis": "Where an agent delivers and a person looks: whole web pages, versions and comments",
+      "maintainer": "Casadororo <51424037+Casadororo@users.noreply.github.com>"
+    },
+    "deb": {
+      "artifactName": "lume-${arch}.${ext}",
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0",
+        "libgbm1",
+        "libasound2t64 | libasound2"
+      ],
+      "fpm": [
+        "--before-remove=assets/leave.sh",
+        "assets/lume.sh=/usr/bin/lume"
+      ]
     },
     "electronFuses": {
       "runAsNode": true,

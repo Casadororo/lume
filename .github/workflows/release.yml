@@ -1,7 +1,7 @@
 name: Release
 
-# A tag v* builds the installer, installs it on a clean Windows, checks that the installed app opens and
-# draws a page, and publishes it with its SHA-256. A PR that touches the packaging does all but publish,
+# A tag v* builds the installer for Windows and the package for Ubuntu, installs each on a clean machine, checks
+# that the installed app opens and draws a page, and publishes them with their SHA-256. A PR that touches the packaging does all but publish,
 # and so does a run by hand: a tag can not be moved, so what it will meet is tried before.
 on:
   workflow_dispatch:
@@ -15,6 +15,7 @@ on:
       - app/command.mjs
       - LICENSE
       - test/installed.ps1
+      - test/installed.sh
       - .github/workflows/release.yml
 
 permissions:
@@ -57,9 +58,34 @@ jobs:
             dist/Lume-Setup.exe
             dist/Lume-Setup.exe.sha256
 
+  package-ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/electron/install.js
+      - run: npm test
+      - run: npm run dist:linux
+      - run: sudo apt-get update && sudo apt-get install -y xvfb dbus-x11 desktop-file-utils imagemagick
+      - name: Installed, it opens and draws a page; removed, only the deliveries and the settings stay
+        run: ./test/installed.sh dist/lume-amd64.deb
+      - name: SHA-256
+        run: cd dist && sha256sum lume-amd64.deb | tee lume-amd64.deb.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref_type == 'tag'
+        with:
+          name: package
+          if-no-files-found: error
+          path: |
+            dist/lume-amd64.deb
+            dist/lume-amd64.deb.sha256
+
   # Only this job may write, and it runs nothing of the repository or of its packages.
   publish:
-    needs: package
+    needs: [package, package-ubuntu]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -71,7 +97,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: installer
           path: installer
-      - run: cd installer && sha256sum -c Lume-Setup.exe.sha256
+          merge-multiple: true
+      - run: cd installer && sha256sum -c Lume-Setup.exe.sha256 lume-amd64.deb.sha256
       - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "Lume $GITHUB_REF_NAME" --generate-notes installer/*

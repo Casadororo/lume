@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lume: your agent has something to show you</title>
-<meta name="description" content="A Windows app where your coding agent delivers whole web pages, and you look, choose and comment. What you say goes back to the agent.">
+<meta name="description" content="An app for Windows and Ubuntu where your coding agent delivers whole web pages, and you look, choose and comment. What you say goes back to the agent.">
 <meta name="theme-color" content="#c93a24">
 <meta http-equiv="content-security-policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -62,8 +62,8 @@ footer { background: var(--ink); color: #f1d9c0; font-size: 16px; } footer .wrap
     <nav class="bar" aria-label="Lume"><a class="name" href="#">Lume</a><a href="#how">How it works</a><a href="#safe">What a page can do</a><a class="always" href="https://github.com/Casadororo/lume">GitHub</a></nav>
     <h1>Your agent has something to show you</h1>
     <div class="under">
-      <p>Chat is good for talking and bad for looking. Lume is a Windows app where your coding agent delivers whole web pages, and you look, choose and comment.</p>
-      <div class="get"><a class="btn" href="https://github.com/Casadororo/lume/releases/latest/download/Lume-Setup.exe">Download for Windows</a><span>Free. Windows 10 and 11, 64-bit. The interface is in Portuguese for now.</span></div>
+      <p>Chat is good for talking and bad for looking. Lume is an app where your coding agent delivers whole web pages, and you look, choose and comment.</p>
+      <div class="get"><a class="btn" href="https://github.com/Casadororo/lume/releases/latest/download/Lume-Setup.exe">Download for Windows</a><a class="btn" href="https://github.com/Casadororo/lume/releases/latest/download/lume-amd64.deb">Download for Ubuntu</a><span>Free. Windows 10 and 11, or Ubuntu 24.04, 64-bit. The interface is in Portuguese for now.</span></div>
     </div>
   </div>
   <div class="doorway"><img class="shot" src="img/pages.webp" width="2220" height="1380" alt="The window of Lume: a delivered page with three posters stands large on a wall of its own colour, with its title beside it, and another new page waits below."></div>
@@ -128,10 +128,10 @@ footer { background: var(--ink); color: #f1d9c0; font-size: 16px; } footer .wrap
 </div></section>
 
 <section class="install" id="install"><div class="wrap">
-  <div class="say"><h2>Install Lume</h2><a class="btn" href="https://github.com/Casadororo/lume/releases/latest/download/Lume-Setup.exe">Download for Windows</a></div>
+  <div class="say"><h2>Install Lume</h2><div class="get"><a class="btn" href="https://github.com/Casadororo/lume/releases/latest/download/Lume-Setup.exe">Download for Windows</a><a class="btn" href="https://github.com/Casadororo/lume/releases/latest/download/lume-amd64.deb">Download for Ubuntu</a></div></div>
   <ol>
-    <li><h3>Check the file, if you like</h3><p>What this prints is the <a href="https://github.com/Casadororo/lume/releases/latest/download/Lume-Setup.exe.sha256">SHA-256 of the release</a>.</p><pre id="hash">certutil -hashfile Lume-Setup.exe SHA256</pre><button class="copy" data-copy="hash" aria-label="Copy the command">Copy</button><span class="heard" role="status"></span></li>
-    <li><h3>Install</h3><p>For your user only, without an administrator. The installer is not code-signed, so Windows may say it does not know it: choose “More info”, then “Run anyway”.</p></li>
+    <li><h3>Check the file, if you like</h3><p>What this prints is the <a href="https://github.com/Casadororo/lume/releases/latest/download/Lume-Setup.exe.sha256">SHA-256 of the release</a>. On Ubuntu it is <code>sha256sum lume-amd64.deb</code>, and <a href="https://github.com/Casadororo/lume/releases/latest/download/lume-amd64.deb.sha256">its own</a>.</p><pre id="hash">certutil -hashfile Lume-Setup.exe SHA256</pre><button class="copy" data-copy="hash" aria-label="Copy the command">Copy</button><span class="heard" role="status"></span></li>
+    <li><h3>Install</h3><p>For your user only, without an administrator. The installer is not code-signed, so Windows may say it does not know it: choose “More info”, then “Run anyway”.</p><p>On Ubuntu: <code>sudo apt install ./lume-amd64.deb</code>. The password is for the AppArmor profile that lets Lume build its sandbox.</p></li>
     <li><h3>Tell your agent</h3><p>Open Lume, choose a folder, and under <span lang="pt-BR">“Pasta e agente”</span> (folder and agent) copy the instructions into your project’s CLAUDE.md or AGENTS.md. Any agent that can run a command can deliver.</p></li>
   </ol>
 </div></section>

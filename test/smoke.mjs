@@ -1,12 +1,13 @@
-// npm run smoke: the real app in a window outside the screen, with a store of its own. Exits 1 when something is wrong.
+// npm run smoke: the real app in a window that nobody sees, with a store of its own. Exits 1 when something is wrong.
 import { app, BrowserWindow, dialog } from "electron"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import assert from "node:assert/strict";
 const SLOW = process.env.CI ? 4 : 1, root = fs.mkdtempSync(path.join(os.tmpdir(), "lume-smoke-")); process.env.LUME_DATA = path.join(root, "data"); delete process.env.LUME_HOME; process.env.LUME_QUIET = "1";
+const FILE = process.platform === "win32" ? "C:/Windows/win.ini" : "etc/passwd"; if (process.platform === "linux") app.commandLine.appendSwitch("enable-unsafe-swiftshader"); // 3D also where there is no graphics card, as Windows has it
 const { Store, sweep } = await import("../src/store.mjs"), s = new Store(path.join(root, "vault")), d = path.join(root, "page"); fs.mkdirSync(path.join(d, "js"), { recursive: true });
 fs.writeFileSync(path.join(d, "index.html"), `<!doctype html><link rel="stylesheet" href="a.css"><button id="big" style="position:fixed;left:100px;top:100px;width:200px;height:80px" onclick="document.title='clicked'">Fire the gun</button><fieldset data-lume="cut" style="position:fixed;left:100px;top:300px;border:0;padding:0"><legend>Which cut?</legend><button data-value="thin" style="width:100px;height:40px">Thin</button><button data-value="thick" style="width:100px;height:40px">Thick</button></fieldset><script type="module" src="js/a.js"></script>`);
 fs.writeFileSync(path.join(d, "a.css"), "body{background:rgb(1,2,3)}"); fs.writeFileSync(path.join(d, "data.json"), '{"n":7}');
 fs.writeFileSync(path.join(d, "js/a.js"), `import { b } from "./b.js"; const no = async f => { try { await f(); return "open"; } catch { return "shut"; } };
 window.out = { b, n: (await (await fetch("data.json")).json()).n, part: (await (await fetch("data.json", { headers: { range: "bytes=1-3" } })).text()), was: localStorage.x || null, node: typeof require + typeof process,
-  disk: await no(() => fetch("file:///C:/Windows/win.ini")), shell: await no(() => fetch("lume://app/index.html")), other: await no(async () => { const r = await fetch("entrega://v1.other.p.vitrine/index.html"); await r.text(); }), up: (await fetch("/../../state.json")).status, gl: !!document.createElement("canvas").getContext("webgl2") };
+  disk: await no(() => fetch("file:///${FILE}")), shell: await no(() => fetch("lume://app/index.html")), other: await no(async () => { const r = await fetch("entrega://v1.other.p.vitrine/index.html"); await r.text(); }), up: (await fetch("/../../state.json")).status, gl: !!document.createElement("canvas").getContext("webgl2") };
 localStorage.x = "kept"; lume.answer("cor", { pick: 2 }); vitrine.answer("antes", 1);`); fs.writeFileSync(path.join(d, "js/b.js"), "export const b = 5;");
 s.deliver({ project: "p", title: "First <img src=x onerror=alert(1)>", id: "one", from: d }); s.deliver({ project: "p", title: "Other", from: d });
 const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, what) => { for (let i = 0; i < 100 * SLOW; i++) { try { const x = await f(); if (x) return x; } catch { /* not yet */ } await wait(100); } throw new Error("never: " + what); };
@@ -56,7 +57,7 @@ let code = 1;
   assert.ok(win.contentView.children.find(v => v.webContents === view()).getVisible(), "the page took the place of its cover");
   // the words you write stay when a delivery arrives
   await js("document.querySelector('#talk textarea').value = 'meio escrito'"); s.deliver({ project: "p", title: "Third", from: d }); await wait(900); assert.equal(await js("document.querySelector('#talk textarea').value"), "meio escrito");
-  await view().executeJavaScript("location.href = 'file:///C:/Windows/win.ini'").catch(() => {}); await wait(300); assert.match(view().getURL(), /^entrega:/, "no way to the disk");
+  await view().executeJavaScript(`location.href = 'file:///${FILE}'`).catch(() => {}); await wait(300); assert.match(view().getURL(), /^entrega:/, "no way to the disk");
   await js("document.querySelector('#bar button').click()"); await until(() => js("document.querySelectorAll('.fresh .piece').length === 2 && document.querySelectorAll('.piece').length === 3"), "one is seen, two are new"); assert.equal(view(), undefined, "the page is closed");
   // the main page of the project: pieces that change, a comment, an answer, a page of its own
   const m = path.join(root, "main"), book = text => { fs.mkdirSync(m, { recursive: true }); fs.cpSync(d, m, { recursive: true }); fs.writeFileSync(path.join(m, "main.json"), JSON.stringify({ title: "Main <b>", chapters: [{ id: "a", name: "First", pieces: [{ id: "x", title: "Piece", text, open: "index.html?z=1", before: [{ name: "Old", text: "It was bad" }] }] }, { id: "b", name: "Second", pages: [{ name: "Page", open: "index.html" }] }], questions: [{ id: "q", title: "Which?", options: [{ id: "o1", name: "One" }, { id: "o2", name: "Two" }] }], decisions: [{ on: "2026-12-26", what: "Done", in: "a" }] })); s.deliver({ project: "p", from: m, main: true }); };
@@ -81,6 +82,8 @@ let code = 1;
   await until(async () => /2 escolhas por salvar, falta 1 resposta$/.test(await waitsFor()), "it waits for an answer"); await js2("document.querySelector('.piece[data-key=\"p/third\"] .done').click()"); await until(async () => await third("x.passed && !owes(x)") && !await waitsFor(), "marked as seen, it leaves them");
   await js2("app.pass({ project: 'p', id: 'third', n: 1 }, false)"); await until(waitsFor, "and it can come back"); await js2("goTo('p/third')"); await until(() => js2("!!document.querySelector('#bar .done')"), "the same button beside the page"); await js2("document.querySelector('#bar .done').click()"); await until(async () => await js2("!at") && !await waitsFor(), "it closes the page too");
   s.say("p", { kind: "answer", delivery: "third", version: 1, key: "cut", value: "thin" }); await until(() => third("x.lacks === 0"), "it was answered");
+  // Linux says no error for a folder that goes away, so the app has to look (on Windows it is an error of the watcher)
+  if (process.platform === "linux") { fs.renameSync(s.root, `${s.root}-away`); await until(() => js2(`home.lost === ${JSON.stringify(s.root)}`), "the folder is gone, and the window says so"); }
   code = 0; console.log("smoke: ok");
 } catch (e) { console.error("smoke:", e); }
 clearTimeout(stop); process.on("exit", () => { sweep(root); }); app.exit(code); })();

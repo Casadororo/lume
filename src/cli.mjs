@@ -46,7 +46,9 @@ function start(...args) {
   spawn(...(process.versions.electron ? [process.execPath, ["--from-command", ...args]] : [createRequire(import.meta.url)("electron"), [root, ...args]]), { detached: true, stdio: "ignore", env }).unref();
 }
 // Someone has to tell the person: the installed app, which starts beside the clock. If it runs already, this only makes it look at once.
-function wake() { if (process.versions.electron && !process.env.LUME_QUIET && !prefs().left) start("--tray"); }
+// Over SSH, or from what runs by itself, there is no screen on Linux to start it on.
+const blind = process.platform === "linux" && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY;
+function wake() { if (process.versions.electron && !blind && !process.env.LUME_QUIET && !prefs().left) start("--tray"); }
 
 try {
   const { values: o, positionals: [what, from, ...more] } = parseArgs({ allowPositionals: true, options: {
@@ -60,7 +62,7 @@ try {
     const d = new Store().deliver({ ...o, project: project(o.project), from, main: what === "main" });
     console.log(d.same ? `Nothing changed: ${d.project}/${d.id} is still version ${d.n}` : `Delivered: ${d.project}/${d.id}, version ${d.n}`); if (!d.same) wake();
   } else if (what === "notify") {
-    const p = project(o.project); new Store().note(p, from, o.id); console.log(`The person is told, for ${p}${prefs().sound ? "" : ", without a sound: they turned it off"}`); wake();
+    const p = project(o.project); new Store().note(p, from, o.id); console.log(blind ? `Kept for ${p}. There is no screen here to start Lume on: if it is not open, the person sees this only when they open it` : `The person is told, for ${p}${prefs().sound ? "" : ", without a sound: they turned it off"}`); wake();
   } else if (what === "feedback") {
     const s = new Store(), p = project(o.project), f = s.fresh(p), l = o.all ? s.feedback(p) : f.items;
     process.stdout.write(`${l.length ? s.words(p, l) : `Nothing ${o.all ? "" : "new "}was said about ${p}`}\n`, e => { if (!e && !o.all && !o.peek) f.mark(); }); // read only when it was told

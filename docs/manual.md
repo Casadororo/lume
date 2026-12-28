@@ -8,9 +8,9 @@ você tenha escolhido **Sair**.
 - **Duas visões de cada projeto:** em **Páginas**, as entregas avulsas, para olhar uma vez. Em **Principal**, a página que fica e
   cresce: os capítulos, cada peça com as versões de antes e o motivo de terem saído, as perguntas que esperam você e as decisões
   com as suas palavras. Só o que mudou desde a sua última visita aparece marcado.
-- **Avisos:** quando algo chega, o Lume toca um som e põe o número de novidades no ícone, na barra de tarefas e ao lado do relógio.
+- **Avisos:** quando algo chega, o Lume toca um som e põe o número de novidades no ícone, na barra de tarefas (no Ubuntu, no dock) e muda o que fica ao lado do relógio.
   O agente também manda recados, que ficam em **Avisos**, no alto da janela. O som é do próprio app e não depende das notificações do
-  Windows; ele se desliga em **Avisos**. Fechar a janela não desliga o app: para isso, botão direito no ícone ao lado do relógio, **Sair**.
+  sistema; ele se desliga em **Avisos**. Fechar a janela não desliga o app: para isso, botão direito no ícone ao lado do relógio, **Sair**.
 - **Versões:** cada entrega é uma cópia congelada. As antigas continuam abrindo.
 - **Escolhas na página:** o que você escolhe fica marcado e uma barra no canto pergunta se salva ou descarta. O que falta salvar aparece
   também ao lado, nos comentários. Só o que você salva vai para o agente, com a pergunta e a resposta escritas
@@ -24,12 +24,14 @@ você tenha escolhido **Sair**.
 
 1. Baixe e rode o [`Lume-Setup.exe`](https://github.com/Casadororo/lume/releases/latest/download/Lume-Setup.exe). Ele instala só para o
    seu usuário e põe um atalho na área de trabalho. O instalador não tem assinatura digital, então o Windows pode dizer que não o
-   conhece: clique em **Mais informações** e em **Executar assim mesmo**.
+   conhece: clique em **Mais informações** e em **Executar assim mesmo**. No Ubuntu 24.04, baixe o
+   [`lume-amd64.deb`](https://github.com/Casadororo/lume/releases/latest/download/lume-amd64.deb) e rode `sudo apt install ./lume-amd64.deb`.
+   A senha é para o perfil do AppArmor que vem no pacote: sem ele, o Ubuntu não deixa o app isolar as páginas.
 2. Na primeira vez, escolha a pasta das entregas. Pode ser qualquer lugar, e uma só serve para todos os projetos.
 3. Em **Pasta e agente**, no alto da janela, clique em **Copiar instruções do agente** e cole no `CLAUDE.md` do projeto.
 
-O comando `lume`, que o agente usa, aparece quando o app abre pela primeira vez. `lume --help` mostra tudo. Quando sai uma versão
-nova, um botão no alto da janela leva à página de download: rode o instalador novo, e as entregas e os comentários ficam. Desinstalar
+O comando `lume`, que o agente usa, aparece quando o app abre pela primeira vez (no Ubuntu, já na instalação). `lume --help` mostra tudo. Quando sai uma versão
+nova, um botão no alto da janela leva à página de download: instale a nova por cima (no Ubuntu, o Lume fecha durante a troca, e você o abre de novo), e as entregas e os comentários ficam. Desinstalar
 também não apaga a pasta das entregas.
 
 O app se chamava Vitrine: onde o comando `vitrine` já existia ele continua, e uma pasta daquela época abre como está (nela, `.lume` se
@@ -67,4 +69,4 @@ Ao abrir e uma vez por dia, o Lume pergunta ao GitHub qual é a versão mais rec
 ## Desenvolver
 
 `npm install`, `npm start` abre o app do código, `npm test` e `npm run smoke` (o app de verdade, numa janela fora da
-tela) e `npm run guard` (o mesmo, com uma página de má-fé) testam, `npm run dist` faz o instalador em `dist/`. `npm run icon` refaz o ícone e os números dele a partir dos dois desenhos em `assets/`. `LUME_DATA` muda onde o app guarda qual pasta está aberta, e `LUME_HOME` a pasta.
+tela) e `npm run guard` (o mesmo, com uma página de má-fé) testam, `npm run dist` faz o instalador em `dist/` e `npm run dist:linux` o pacote do Ubuntu. No Ubuntu, os testes do app pedem dois comandos antes, que estão no [README](../README.md#development). `npm run icon` refaz o ícone e os números dele a partir dos dois desenhos em `assets/`. `LUME_DATA` muda onde o app guarda qual pasta está aberta, e `LUME_HOME` a pasta.

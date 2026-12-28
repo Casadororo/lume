@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/icon.svg" width="96" alt=""></p>
 <h1 align="center">Lume</h1>
 <p align="center"><b>Your agent has something to show you.</b><br>
-A Windows app where a coding agent delivers whole web pages, and you look, choose and comment.</p>
+An app for Windows and Ubuntu where a coding agent delivers whole web pages, and you look, choose and comment.</p>
 <p align="center"><a href="https://casadororo.github.io/lume/">Site</a> · <a href="https://github.com/Casadororo/lume/releases/latest">Download</a> · <a href="docs/manual.md">Manual (in Portuguese)</a></p>
 
 ![The window of Lume: a delivered page stands large on a wall of its own colour, and another new page waits below](docs/pages.webp)
@@ -38,6 +38,8 @@ English.
 
 ## Install
 
+### Windows
+
 Download [`Lume-Setup.exe`](https://github.com/Casadororo/lume/releases/latest/download/Lume-Setup.exe), for 64-bit Windows 10 and
 11. Before you run it, you can check that it is the file this repository published: what this prints is what stands in
 [`Lume-Setup.exe.sha256`](https://github.com/Casadororo/lume/releases/latest/download/Lume-Setup.exe.sha256).
@@ -49,17 +51,32 @@ certutil -hashfile Lume-Setup.exe SHA256
 It installs for your user only, with no administrator. The installer is **not code-signed**, so Windows SmartScreen may say it does
 not know it: "More info", then "Run anyway".
 
-Then:
+### Ubuntu
+
+Download [`lume-amd64.deb`](https://github.com/Casadororo/lume/releases/latest/download/lume-amd64.deb), for 64-bit Ubuntu 24.04.
+[`lume-amd64.deb.sha256`](https://github.com/Casadororo/lume/releases/latest/download/lume-amd64.deb.sha256) lies beside it, and
+`sha256sum -c lume-amd64.deb.sha256` checks one against the other.
+
+```sh
+sudo apt install ./lume-amd64.deb
+```
+
+The password is for what an app cannot do alone there: Ubuntu lets a browser build its sandbox only when a profile of AppArmor names
+it, and the package brings the one of Lume.
+
+### Then
+
 
 1. Open Lume and choose the folder where the deliveries will live. One folder serves all your projects.
 2. In **Pasta e agente** (folder and agent), at the top, click **Copiar instruções do agente** (copy the instructions) and paste them into the project's `CLAUDE.md` or `AGENTS.md`.
 3. Ask your agent for something worth looking at.
 
-The `lume` command is ready after the app opens for the first time. `lume --help` shows all of it. When there is a newer
+The `lume` command is ready after the app opens for the first time (on Ubuntu, once it is installed). `lume --help` shows all of it. When there is a newer
 version, a button at the top of the window takes you to it: run the new installer, and your deliveries and comments stay.
 
 Closing the window leaves Lume beside the clock, so that it can tell you what arrives: right-click its icon and choose **Sair** to quit.
-To remove it, use Windows Settings > Apps. Your deliveries stay in their folder, and the settings of Lume in `%APPDATA%\lume`.
+To remove it, use Windows Settings > Apps, or `sudo apt remove lume`. Your deliveries stay in their folder, and the settings of Lume in
+`%APPDATA%\lume` or `~/.config/lume`.
 
 ## How a page asks
 
@@ -113,15 +130,24 @@ stay in your folder. Found a hole? See [SECURITY.md](SECURITY.md).
 npm install          # Node 22.12 or newer
 npm start            # the app from the source
 npm test             # the store and the command
-npm run smoke        # the real app, in an off-screen window
+npm run smoke        # the real app, in a window nobody sees
 npm run guard        # the same, with a hostile page in it
-npm run dist         # the installer, in dist/
+npm run dist         # the installer for Windows, in dist/
+npm run dist:linux   # the package for Ubuntu, in dist/
 npm run pictures     # the pictures of this page and of the site, in docs/
 ```
 
+On Ubuntu the Electron of `node_modules` has no profile of AppArmor. Its own helper builds the sandbox instead, once it belongs to root,
+and the two tests of the real app get a screen of their own:
+
+```sh
+sudo chown root:root node_modules/electron/dist/chrome-sandbox && sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+xvfb-run -a npm run smoke
+```
+
 `LUME_DATA` sets where the app keeps its settings and `LUME_HOME` the folder of the deliveries, so a test never touches yours. A version is
-released by a tag `v*` equal to the version in `package.json`: the [workflow](.github/workflows/release.yml) builds the installer,
-installs it on a clean Windows, checks that the app opens, and only then publishes.
+released by a tag `v*` equal to the version in `package.json`: the [workflow](.github/workflows/release.yml) builds the installer
+and the package, installs each on a clean machine, checks that the app opens, and only then publishes.
 
 ## License
 
