@@ -12,12 +12,12 @@ import { PAGES, openConnect } from "../src/connect.mjs"; import { APP, program }
 import { RULES } from "../src/agent.mjs";
 import { client } from "../src/client.mjs";
 import { entry } from "../src/entry.mjs";
-import { keyOf, notices, nowsOf, sawNow } from "../src/notices.mjs";
+import { keyOf, notices, nowsOf, readWords, sawNow } from "../src/notices.mjs";
 import { answerCalls } from "../src/remote.mjs";
 import { LIMITS, answerOf, asWritten, asked, choiceNow, newest, pageIn, placeOf as spotOf, prose, readable, room, same, sayAnswers, sayChoice, sayComment, sayOnPiece, word } from "../src/say.mjs";
 import { Store, chosen, flat, isName } from "../src/store.mjs";
 import { beside, choose, data, folder, prefs, setPrefs } from "../src/where.mjs";
-import { bell, boot } from "./bell.mjs";
+import { bell, boot, hushed } from "./bell.mjs";
 import { writeCommand } from "./command.mjs";
 import { isHere, launch } from "./run.mjs";
 import { updates } from "./update.mjs";
@@ -55,7 +55,7 @@ function delivered(request) {
   let p = pathOf(url); if (!p || p.endsWith("/")) p += "index.html";
   const f = store.file(d.project, d.id, d.n, p); return f ? send(f, type(p), request, { "cache-control": "no-cache" }) : none();
 }
-const SHELL = new Set(["index.html", "shell.js", "shell.css", "main-view.js", "main-view.css", "now.js", "now.css", "far.js", "far.css", "connect.js", "connect.css", "settings.js", "settings.css", "archivo.woff2", "strip.html", "strip.js", "strip.css", "note.html", "note.js", "sound.wav"]);
+const SHELL = new Set(["index.html", "shell.js", "shell.css", "main-view.js", "main-view.css", "now.js", "now.css", "far.js", "far.css", "connect.js", "connect.css", "news.js", "news.css", "settings.js", "settings.css", "archivo.woff2", "strip.html", "strip.js", "strip.css", "note.html", "note.js", "sound.wav"]);
 function own(request) {
   const url = new URL(request.url), p = pathOf(url), [kind, name, ext, n, ...rest] = p.split("/");
   if (SHELL.has(p)) return send(path.join(here, p), type(p), request, { "cache-control": "no-store" });
@@ -154,7 +154,7 @@ function saw(d, ids) {
 const looked = l => { for (const d of l) seen[keyOf(d)] = Math.max(seen[keyOf(d)] || 0, d.n); remember(); tell("changed"); };
 const visited = d => { const k = keyOf(d); if (store.head(d.project, d.id, d.n)?.main && (seen[k] || 0) < d.n) { seen[k] = d.n; remember(); } };
 const bookOf = d => { const b = store.book(d.project, d.id, d.n); if (b && !seen.main?.[keyOf(d)] && !store.head(d.project, d.id, d.n).now) saw(d); return b?.book || null; };
-const readNotices = () => { let some = false; for (const p of store?.projects() || []) { const n = store.notes(p).length; if (n > (seen.words?.[p] || 0)) { (seen.words ||= {})[p] = n; some = true; } } if (some) remember(); };
+const readNotices = list => { if (store && readWords(store, seen, list)) remember(); };
 const pass = (d, on) => { seen.passed ||= {}; if (on) seen.passed[keyOf(d)] = { n: d.n, given: held(d) }; else delete seen.passed[keyOf(d)]; remember(); tell("changed"); };
 const heardOf = () => notices(store, seen).filter((x, i) => x.unread || i < 30);
 const said = () => Object.fromEntries([...new Set(store.list().map(d => d.project))].map(p => [p, store.feedback(p).map(l => asWritten(store, p, l))]));
@@ -174,7 +174,7 @@ function openFar() {
 
 // ---- telling the person ----
 const play = () => { if (!win) open({ behind: true }); if (win.webContents.isLoading()) win.webContents.once("did-finish-load", () => tell("sound")); else tell("sound"); };
-const ringer = bell({ open: show, settings: openSettings, window: () => (win && !win.isDestroyed() ? win : null), play, far: { sign: () => far?.sign(), shut: () => far?.shut(), off: () => far?.turnOff(), open: () => { show(); if (win.webContents.isLoading()) win.webContents.once("did-finish-load", () => tell("far", true)); else tell("far", true); } } }), count = () => ringer.mark(store ? notices(store, seen).filter(x => x.unread).length : 0);
+const ringer = bell({ open: show, settings: openSettings, window: () => (win && !win.isDestroyed() ? win : null), play, changed: () => tell("changed"), far: { sign: () => far?.sign(), shut: () => far?.shut(), off: () => far?.turnOff(), open: () => { show(); if (win.webContents.isLoading()) win.webContents.once("did-finish-load", () => tell("far", true)); else tell("far", true); } } }), count = () => ringer.mark(store ? notices(store, seen).filter(x => x.unread).length : 0);
 // The list in front of the eyes tells by itself what was delivered; a delivery that is open covers it.
 const looking = () => !!win && !win.isDestroyed() && win.isFocused() && !view;
 function check() {
@@ -183,7 +183,9 @@ function check() {
   const l = notices(store, seen).filter(x => (seen.told[x.key] || 0) < x.n); if (!l.length) { count(); return; }
   for (const x of l) seen.told[x.key] = Math.max(seen.told[x.key] || 0, x.n); remember();
   // with the window closed, its button comes to the taskbar, to carry the number
-  const loud = l.filter(x => x.unread && !x.quiet && (x.kind === "words" || !looking())); if (loud.length) { if (!win) open({ behind: true }); ringer.ring(loud.map(x => x.key)); } count();
+  const fresh = l.filter(x => x.unread && !x.quiet), loud = fresh.filter(x => x.kind === "words" || !looking()); if (loud.length) { if (!win) open({ behind: true }); ringer.ring(loud); } count();
+  // the card inside the window, also while the list is in front of the eyes
+  const cards = fresh.filter(x => !hushed(x)).map(({ key, n }) => ({ key, n })); if (cards.length) tell("arrived", cards);
 }
 // From the icon beside the clock or the shortcut: the window in front.
 function show() { if (prefs().left) setPrefs({ left: false }); if (!win) open(); else { if (win.isMinimized()) win.restore(); if (!QUIET) { win.show(); win.focus(); } } }
@@ -487,7 +489,8 @@ ask("comment-piece", (d, piece, text) => sayOnPiece(store, known(d), piece, text
 // was: the answer that stood on the card, or nothing. A card of an older version, or one that shows an older answer, says nothing: "changed".
 ask("choose", (d, question, pick, text, was) => { const last = newest(store, known(d)); return !last || (choiceNow(store, d, question)?.id ?? null) !== (was ?? null) ? "changed" : sayChoice(store, d, question, pick, text); });
 ask("visited", d => visited(known(d)));
-ask("read-notices", () => readNotices());
+// no list: all the words are read
+ask("read-notices", l => { readNotices(Array.isArray(l) ? l.filter(x => isName(x?.project) && Number.isInteger(x.n)) : undefined); tell("changed"); });
 // The panel of the access from afar. Only this window has these: no call of remote.mjs leads here.
 const FAR = { on: o => far.turnOn({ host: o?.host, day: o?.day ?? null }), off: () => far.turnOff(), pair: o => far.pair({ say: o?.say, phrase: o?.phrase }), answer: (id, yes) => far.answer(id, yes === true), unpair: () => far.unpair(), allow: (id, say) => far.allow(id, say), remove: id => far.remove(id), unblock: id => far.unblock(id), reset: () => far.reset(), reopen: () => far.reopen(),
   ...Object.fromEntries(["begin", "again", "anyway", "another", "leave", "release", "calm", "take"].map(k => [k, o => far[k](o)])), here: how => far.here(QUIET && how === "behind" ? "front" : how), page: what => { if (!QUIET && Object.hasOwn(PAGES, what)) shell.openExternal(PAGES[what]); else if (!QUIET && what === "app" && APP) shell.openPath(APP); },
