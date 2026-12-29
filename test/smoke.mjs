@@ -67,8 +67,10 @@ async function noticing() {
   await js("app.seenAll(all.map(({ project, id, n }) => ({ project, id, n })))"); await js("app.readNotices()"); await until(() => count === 0, "all read");
   await js("for (const x of document.querySelectorAll('dialog[open]')) x.close()"); await js("cardTime = 600"); rings.length = 0;
   // what arrives with the window in sight shows a card, which takes no focus and leaves by itself
+  // with the keyboard on a card of the shelf, which the arrival builds anew: it is told by its page and its button, and has to be the same after
+  const held = () => js("[document.activeElement.tagName, document.activeElement.getAttribute('aria-label'), document.activeElement.closest('[data-key]')?.dataset.key].join()"); await js("view = 'pages'; draw(); document.querySelector('.piece .pic').focus()"); const had = await held(); assert.match(had, /^BUTTON,.+,p\//);
   s.deliver({ project: "q", title: "Fifth", from: d }); await until(() => js("document.querySelector('#cards .arrived strong')?.textContent === 'Fifth'"), "the card");
-  assert.equal(await js("document.activeElement === document.body"), true, "the card takes no focus"); assert.deepEqual(rings.map(r => r.keys), [["q/fifth"]]); await until(async () => !await q("#cards .arrived"), "and it leaves");
+  assert.equal(await held(), had, "the card takes no focus, and the keyboard stays where it was"); await js("document.activeElement.blur()"); assert.deepEqual(rings.map(r => r.keys), [["q/fifth"]]); await until(async () => !await q("#cards .arrived"), "and it leaves");
   // the panel opens on what is not read, by day, and what arrives while it is open moves neither the focus nor shows a card
   assert.equal(await bell(), "Avisos, 1 não lido"); await panel(); await until(async () => await sides() === "Não lidos1*,Todos", "the two sides");
   assert.equal(await js("document.querySelector('#news h3').textContent"), "Hoje"); await until(() => js("document.activeElement.classList.contains('go')"), "the keyboard on the first row");
