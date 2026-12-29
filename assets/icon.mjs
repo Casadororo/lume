@@ -14,6 +14,7 @@ app.whenReady().then(async () => {
   const number = (text, rim) => `disc(.5, .5, .5, "${rim}"); disc(.5, .5, .4375, "${LIGHT}"); g.fillStyle = "${INK}"; g.textAlign = "center"; g.font = "700 " + z * ${text.length > 1 ? .5 : .69} + "px 'Segoe UI'"; { const t = g.measureText("${text}"), h = Math.round(t.actualBoundingBoxAscent); g.fillText("${text}", z / 2, Math.round((z + h) / 2)); }`;
   const dot = `disc(.81, .19, .27, ""); disc(.81, .19, .19, "${LIGHT}")`;
   fs.writeFileSync(path.join(here, "icon.png"), await draw("icon.svg", 512));
+  for (const z of [180, 192, 512]) fs.writeFileSync(path.join(here, `../app/remote/home-${z}.png`), await draw("icon-home.svg", z)); // for the home screen of a phone, which rounds the corners by itself
   const all = []; for (const z of SIZES) all.push([z, await draw(z < 48 ? "icon-small.svg" : "icon.svg", z)]);
   const head = Buffer.alloc(6 + 16 * all.length); head.writeUInt16LE(1, 2); head.writeUInt16LE(all.length, 4); let at = head.length;
   all.forEach(([z, b], i) => { const o = 6 + 16 * i; head[o] = head[o + 1] = z % 256; head.writeUInt16LE(1, o + 4); head.writeUInt16LE(32, o + 6); head.writeUInt32LE(b.length, o + 8); head.writeUInt32LE(at, o + 12); at += b.length; });

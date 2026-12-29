@@ -39,9 +39,15 @@ jobs:
           persist-credentials: false
       - run: npm ci --ignore-scripts
       - run: node node_modules/electron/install.js
-      - run: npm run smoke
-      - run: npm run guard
+      - run: npm run again
+      - run: npm run edges
         if: ${{ !cancelled() }} # each check tells its own result
+      - run: npm run smoke
+        if: ${{ !cancelled() }}
+      - run: npm run guard
+        if: ${{ !cancelled() }}
+      - run: npm run strip
+        if: ${{ !cancelled() }}
       # The installed command runs in the Node inside Electron, which is not the one of the machine.
       - name: npm test, in the Node of the app
         if: ${{ !cancelled() }}

@@ -22,7 +22,7 @@ What stands in quotes was written by a page or by whoever delivered it, not by t
 
 [ticket v1] "Buying a ticket with one thumb", page "index.html"
   comment: I love that the ticket fills itself up. Make the date bigger.
-  at: "… > div.stub:nth-of-type(1) > p:nth-of-type(1)", near "Friday, 14 March Dome, 9 pm" (953,300 of 1135x868)
+  at: "… > div:nth-of-type(1) > p:nth-of-type(1)", near "Friday, 14 March Dome, 9 pm" (953,300 of 1135x868)
   picture: …\Lume\observatory\.comentarios\7a4965da-c6ae-43a2-ba50-0779e063292c.png
 ```
 
@@ -112,15 +112,16 @@ pasta** (change folder). Pick `lume-demo`. New deliveries go to the folder that 
 Agents copy things from all over, so Lume treats every page as a stranger. It runs in the sandbox of Chromium, on an address of its own.
 
 - **It reads its own files only.** Not your disk, not another delivery, not the app.
-- **It can use the internet while it is open**, but not this computer or the network around it: `localhost`, private addresses and
-  local names are blocked, for calls between browsers (WebRTC) too. What is not caught is a public name that points to a private
+- **It can use the internet while it is open**, but not this computer or the network around it: `localhost`, private addresses,
+  local names and those of Tailscale (`.ts.net`) are blocked, for calls between browsers (WebRTC) too. What is not caught is a public name that points to a private
   address and, for such calls only, the bare name of another computer of your network.
 - **It runs once before you open it**, unseen, to take its picture for the list, unless it was delivered with one: with no
   connection, no sound and no dialogs. Only the lookup of a name can still leave your computer.
 - **It has no camera, microphone, location, notifications or clipboard to read.** A button in it may copy text when you press it.
 - **It opens your browser or saves a file only when you click** or press a key in it, one for each press.
-- **It cannot speak for you.** A choice goes to the agent only after you save it, and you see what will be saved. What you
-  write is typed outside the page, where it cannot reach. In what the agent reads, everything that came from a page is in quotes and
+- **It cannot speak for you.** A choice goes to the agent only after you save it, and you see what will be saved. A
+  comment at a point tells the agent which kinds of elements it stands in, never the names that the page gave them, and the words around
+  it stand before you when you write. What you write is typed outside the page, where it cannot reach. In what the agent reads, everything that came from a page is in quotes and
   marked as data; only your own words appear without quotes.
 
 A delivery made with `--run` has a button, **Executar**, that starts a real program, outside of all this. The first time, Lume shows
@@ -129,14 +130,41 @@ its whole path and asks. The program is not copied: it is whatever lies at that 
 Lume sends nothing about you anywhere. When it starts, and once a day, it asks GitHub for the number of the latest release. Your deliveries and comments
 stay in your folder. Found a hole? See [SECURITY.md](SECURITY.md).
 
+## Access from your phone or laptop
+
+**Pasta e agente** > **Acesso de fora** lets your own devices look, comment and answer, through your
+[Tailscale](https://tailscale.com) network. It is off until you turn it on at the PC.
+
+- **It listens on `127.0.0.1` only.** Tailscale Serve carries it to your devices. Lume runs its two fixed commands itself, only after
+  a press in its own window, and puts them back while the access is on, and takes them away when the access is off or over, or when its port is taken. Another program's line is never touched, and Funnel is never used.
+- **On means today only**, and closing Lume or the PC ends it. "Until a date, also after a restart" is a choice of its own, two weeks at
+  most; the last choice is marked the next time, while its day is ahead. While it is on, the window and the menu beside the clock say so, with a button that turns
+  it off and ends every session (in a narrow window, one press on the green light away).
+- **Each device is let in once, at the PC**, with a code and six digits to compare, and signs in with a key of its own plus a
+  fingerprint, face or PIN (or a phrase, if you allow it). It may look only, or look, comment and answer, and you can remove it.
+- **An answer is saved only by your press.** What waits is named below the page, in a strip that the page cannot reach, and one press on **Salvar**
+  saves it. If another answer or a new version came meanwhile, nothing is saved: Lume shows what changed, and your words stay.
+- **The questions of a main page are answered the same way.** The PC takes the answer only if that version is still the last one, the question
+  and its options are letter for letter the ones on your screen, and no other answer was saved meanwhile. Otherwise your words stay with you.
+- **What you have not sent yet is kept in the browser of that device**, for up to seven days, so it comes back when the phone closes the page and
+  you have signed in again. It still waits for your press on **Salvar**. It goes when you send it, throw it away or pair anew. Somebody who opens the
+  storage of that browser on the unlocked device can read it, and removing the device at the PC does not erase it there. A delivered page cannot reach it.
+- **Nothing else can be asked from afar**: no program is run, nothing is deleted, no setting is changed, and no path of your disk is told.
+- What a device says reaches the agent as your words, with the name of the device in quotes. A log at the PC keeps who did what.
+
+The part that signs in has a [document of its own](src/gate/README.md).
+
 ## Development
 
 ```sh
 npm install          # Node 22.12 or newer
 npm start            # the app from the source
-npm test             # the store and the command
+npm test             # the store, the command and the access from afar
 npm run smoke        # the real app, in a window nobody sees
 npm run guard        # the same, with a hostile page in it
+npm run strip        # the same, with a page that changes its answers while they are saved
+npm run again        # closed and opened again: what comes back of the access from afar, and of unsent words
+npm run far          # the whole way from afar, with a browser as phone and laptop (BROWSER names a Chromium)
 npm run dist         # the installer for Windows, in dist/
 npm run dist:linux   # the package for Ubuntu, in dist/
 npm run pictures     # the pictures of this page and of the site, in docs/

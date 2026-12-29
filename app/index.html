@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta http-equiv="content-security-policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self'">
 <title>Lume</title>
-<link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="main-view.css">
+<link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="main-view.css"><link rel="stylesheet" href="far.css"><link rel="stylesheet" href="connect.css">
 <body>
 <header id="top"></header>
 <main id="home"></main>
@@ -13,8 +13,11 @@
   <aside id="talk" aria-label="Comentários"></aside>
 </section>
 <div id="news" popover aria-label="Avisos"></div>
-<div id="note" role="status" hidden></div>
+<dialog id="far" tabindex="-1" aria-labelledby="far-name"></dialog>
+<div id="note" role="status" popover="manual"></div>
 <script src="main-view.js"></script>
+<script src="connect.js"></script>
+<script src="far.js"></script>
 <script src="shell.js"></script>
 </body>
 </html>
