@@ -22,17 +22,24 @@ function session(on) {
 }
 export const boot = on => { if (!WINDOWS) return session(on); if (on !== undefined && app.isPackaged && !QUIET) app.setLoginItemSettings({ ...START, openAtLogin: !!on }); return app.isPackaged && app.getLoginItemSettings(START).openAtLogin; };
 
+// Nothing rings while the app is paused, nor for a project that was silenced. What arrives then still enters the list and the number.
+const paused = () => prefs().pause > Date.now();
+export const hushed = x => paused() || prefs().muted.includes(x.project);
+
 const CUT = "Acesso de fora: o celular não chega", SHUT = { funnel: "O Lume desligou o acesso de fora", waits: "Acesso de fora fechado por enquanto" };
-// open() shows the app. window() is the window, if there is one. play() makes the sound. far: the access from afar, which has a sign here while it is on.
-export function bell({ open, window, play, far }) {
-  let tray = null, count = 0, rang = 0, said = "", afar = ""; const day = t => new Date(t).toLocaleDateString("pt-BR", { day: "numeric", month: "long" });
+// open() shows the app, and settings() its settings. window() is the window, if there is one. play() makes the sound. far: the access from afar, which has a sign here while it is on.
+// changed() tells the window that a choice was made here.
+export function bell({ open, settings, window, play, far, changed }) {
+  let tray = null, count = 0, rang = 0, said = "", afar = "", over; const hush = pause => { setPrefs({ pause }); menu(); changed(); }; const day = t => new Date(t).toLocaleDateString("pt-BR", { day: "numeric", month: "long" });
   const items = (on = far.sign()) => [ ...(on ? [{ label: on.cut ? CUT : on.again ? `Acesso de fora ligado até ${day(on.until)}` : "Acesso de fora ligado, só hoje", click: () => far.open() }, { label: "Desligar agora", click: () => far.off() }, { type: "separator" }] : SHUT[far.shut?.()] ? [{ label: `${SHUT[far.shut()]}: veja por quê`, click: () => far.open() }, { type: "separator" }] : []),
-    { label: count ? `Abrir o Lume (${count} ${count === 1 ? "novidade" : "novidades"})` : "Abrir o Lume", click: () => open() }, { type: "separator" },
-    { label: "Tocar um som quando chegar algo", type: "checkbox", checked: prefs().sound, click: i => { setPrefs({ sound: i.checked }); said = ""; menu(); } },
-    { label: `Abrir junto com o ${WINDOWS ? "Windows" : "computador"}`, type: "checkbox", checked: boot(), click: i => { boot(i.checked); said = ""; menu(); } }, { type: "separator" },
+    { label: count ? `Abrir o Lume (${count} ${count === 1 ? "novidade" : "novidades"})` : "Abrir o Lume", click: () => open() }, { label: "Configurações", click: () => settings() }, { type: "separator" },
+    { label: "Tocar um som quando chegar algo", type: "checkbox", checked: prefs().sound, click: i => { setPrefs({ sound: i.checked }); said = ""; menu(); changed(); } },
+    paused() ? { label: "Voltar a tocar", click: () => hush(0) } : { label: "Silenciar por 1 hora", click: () => hush(Date.now() + 36e5) },
+    { label: `Abrir junto com o ${WINDOWS ? "Windows" : "computador"}`, type: "checkbox", checked: boot(), click: i => { boot(i.checked); said = ""; menu(); changed(); } }, { type: "separator" },
     { label: "Sair", click: () => { setPrefs({ left: true }); app.quit(); } } ];
   // Linux shows a change in the menu, also a tick, only when it is given again. Ubuntu then takes the menu down and builds it anew, even under the pointer, so it is given only when it says something else
-  const menu = () => { const l = items(), now = JSON.stringify(l); if (QUIET) app.emit("lume:menu", l); if (!tray || now === said) return; said = now; tray.setContextMenu(Menu.buildFromTemplate(l)); };
+  // when a pause ends by itself, the menu and the window say so too
+  const menu = () => { clearTimeout(over); if (paused()) over = setTimeout(() => { menu(); changed(); }, Math.min(prefs().pause - Date.now() + 50, 2 ** 31 - 1)); const l = items(), now = JSON.stringify(l); if (QUIET) app.emit("lume:menu", l); if (!tray || now === said) return; said = now; tray.setContextMenu(Menu.buildFromTemplate(l)); };
   function mark(n = count, anew = false) {
     const on = far.sign() ? `\n${far.sign().cut ? CUT : "Acesso de fora ligado"}` : SHUT[far.shut?.()] ? `\n${SHUT[far.shut()]}` : ""; anew ||= n !== count || on !== afar; count = n; afar = on; const w = window(), text = n ? `Lume: ${n} ${n === 1 ? "novidade" : "novidades"}` : "Lume";
     if (!WINDOWS) { if (!QUIET) app.setBadgeCount(n); } else if (w) w.setOverlayIcon(n ? sign(signs[nativeTheme.shouldUseDarkColorsForSystemIntegratedUI ? "dark" : "light"][Math.min(n, 10) - 1]) : null, n ? text : "");
@@ -40,7 +47,8 @@ export function bell({ open, window, play, far }) {
     if (QUIET) app.emit("lume:count", n);
   }
   // several in a row make one sound
-  function ring(keys) {
+  function ring(list) {
+    const keys = list.filter(x => !hushed(x)).map(x => x.key); if (!keys.length) return;
     const sound = prefs().sound && Date.now() - rang > 8000; if (sound) rang = Date.now(); if (QUIET) app.emit("lume:ring", { keys, sound }); else if (sound) play();
   }
   const put = () => { tray?.destroy(); tray = new Tray(sign(signs.clock[0])); tray.on("click", () => open()); said = ""; mark(count, true); };

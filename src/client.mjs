@@ -17,7 +17,7 @@ const HOME = Object.fromEntries(["app.webmanifest", "home-180.png", "home-192.pn
 //   serve      for gate.pages: { data: { project, id, n }, path } -> null, { type, body } or { type, size, read }
 //   addressOf  a page as a delivery names it ("sub/a.html?x#y"), as it stands in an address
 export const client = ({ store }) => ({
-  files: { "/": at("../app/remote/index.html"), "/archivo.woff2": at("../app/archivo.woff2"), "/icon.svg": at("../assets/icon.svg"), ...HOME,
+  files: { "/": at("../app/remote/index.html"), "/archivo.woff2": at("../app/archivo.woff2"), "/now.js": at("../app/now.js"), "/now.css": at("../app/now.css"), "/seen.js": at("../app/seen.js"), "/seen.css": at("../app/seen.css"), "/icon.svg": at("../assets/icon.svg"), ...HOME,
     ...Object.fromEntries(PARTS.map(f => [`/${f}`, at(`../app/remote/${f}`)])), ...ANSWERS },
   serve: serve(store), addressOf,
 });

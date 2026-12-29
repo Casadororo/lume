@@ -14,8 +14,9 @@ export const choose = dir => keep(file(), { folder: dir });
 
 // Whether the app makes a sound. A file of before may say on: false, which was no notice at all. left: the person chose "Sair", so a delivery does not start the app again.
 // update: whether the app fetches a newer version by itself.
+// theme: "system", "light" or "dark". pause: until when nothing rings, in ms (0: it rings). muted: the projects that never ring. What is quiet still arrives, in the list and in the number.
 // ran: the programs the person already said yes to. They stand here and not in the folder of the deliveries, which may come from elsewhere.
-// What the disk refuses counts all the same, until the app ends.
+// What the disk refuses counts all the same, until the app ends; setPrefs then says false.
 let held = null; const bells = () => path.join(data(), "avisar.json");
-export const prefs = () => { let p = held; if (!p) try { p = JSON.parse(fs.readFileSync(bells(), "utf8")); } catch { /* as it comes */ } return { sound: p?.on !== false && p?.sound !== false, left: !!p?.left, update: p?.update !== false, ran: Array.isArray(p?.ran) ? p.ran : [] }; };
-export const setPrefs = some => { const p = { ...prefs(), ...some }; try { keep(bells(), p); held = null; } catch (e) { held = p; console.error("the choices about the app:", e.message); } };
+export const prefs = () => { let p = held; if (!p) try { p = JSON.parse(fs.readFileSync(bells(), "utf8")); } catch { /* as it comes */ } return { sound: p?.on !== false && p?.sound !== false, left: !!p?.left, update: p?.update !== false, theme: ["light", "dark"].includes(p?.theme) ? p.theme : "system", pause: Number.isFinite(p?.pause) && p.pause > 0 ? p.pause : 0, muted: Array.isArray(p?.muted) ? p.muted.filter(x => typeof x === "string") : [], ran: Array.isArray(p?.ran) ? p.ran : [] }; };
+export const setPrefs = some => { const p = { ...prefs(), ...some }; try { keep(bells(), p); held = null; return true; } catch (e) { held = p; console.error("the choices about the app:", e.message); return false; } };

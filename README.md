@@ -30,6 +30,9 @@ What stands in quotes was written by a page or by whoever delivered it, not by t
 - **Choices inside the page.** What you pick stays marked and waits until you save it. "Good, but change something" opens a balloon beside it to write in.
 - **Comments at a point.** Click a spot, write, and the agent gets the element, the words around it and a picture.
 - **Unanswered pages wait for you.** A page you saw and did not answer waits in a row of its own.
+- **A page that says where the product is.** "Agora" tells what is being made now, what the next version has and what comes after, in the
+  words of the agent that leads the project. You only read it, on the PC or on the phone; it changes all day without a sound, and marks
+  what is new since you last looked.
 - **A main page per project** that grows: chapters, each piece with its earlier versions, open questions, and what you decided.
 - **Every version is kept** as it was delivered, in a folder of plain files that is yours.
 
@@ -69,8 +72,8 @@ sha256sum -c lume-amd64.deb.sha256
 ### The first time
 
 1. Open Lume and choose the folder where the deliveries will live. One folder serves all your projects.
-2. In **Pasta e agente** (folder and agent), at the top, click **Copiar instruções do agente** (copy the instructions) and paste them
-   into the project's `CLAUDE.md` or `AGENTS.md`.
+2. Open **Configurações** (settings: the gear at the top, or Ctrl+,). Under **Agente**, click **Copiar instruções** (copy the
+   instructions) and paste them into the project's `CLAUDE.md` or `AGENTS.md`.
 3. Ask your agent for something worth looking at.
 
 The `lume` command is there once the app has opened for the first time (on Ubuntu, once it is installed). `lume --help` shows all of it.
@@ -78,8 +81,8 @@ The `lume` command is there once the app has opened for the first time (on Ubunt
 ### Later
 
 - **A newer version** is fetched by itself and shows as a button at the top of the window. **Atualizar agora** (update now) puts it in
-  place, and Lume closes and opens again; Ubuntu asks for your password. On Windows it also goes in when you quit Lume. The same box turns
-  the fetching off, and your deliveries and comments stay. Lume uses the file only when its SHA-256 is the one GitHub gives for the release.
+  place, and Lume closes and opens again; Ubuntu asks for your password. On Windows it also goes in when you quit Lume. **Configurações** >
+  **Atualizações** (updates) turns the fetching off, and your deliveries and comments stay. Lume uses the file only when its SHA-256 is the one GitHub gives for the release.
 - **Closing the window** leaves Lume beside the clock, so that it can tell you what arrives. Right-click its icon and choose **Sair** to quit.
 - **To remove it**, use Windows Settings > Apps, or `sudo apt remove lume`. Your deliveries stay in their folder, and the settings of
   Lume in `%APPDATA%\lume` or `~/.config/lume`.
@@ -105,8 +108,8 @@ cd lume
 node demo/deliver.mjs ../lume-demo
 ```
 
-Then open Lume. The first time, click **Escolher outra pasta** (choose another folder); later, **Pasta e agente** > **Trocar de
-pasta** (change folder). Pick `lume-demo`. New deliveries go to the folder that is open, so change back when you are done.
+Then open Lume. The first time, click **Escolher outra pasta** (choose another folder); later, **Configurações** > **Entregas** >
+**Trocar de pasta** (change folder). Pick `lume-demo`. New deliveries go to the folder that is open, so change back when you are done.
 
 ## What a page can do
 
@@ -133,15 +136,15 @@ stay in your folder. Found a hole? See [SECURITY.md](SECURITY.md).
 
 ## Access from your phone or laptop
 
-**Pasta e agente** > **Acesso de fora** lets your own devices look, comment and answer, through your
+**Configurações** > **Acesso de fora** > **Gerenciar** lets your own devices look, comment and answer, through your
 [Tailscale](https://tailscale.com) network. It is off until you turn it on at the PC. On Ubuntu it needs the keyring of the system,
 which seals the list of your devices; without one it does not turn on.
 
 - **It listens on `127.0.0.1` only.** Tailscale Serve carries it to your devices. Lume runs its two fixed commands itself, only after
   a press in its own window, and puts them back while the access is on, and takes them away when the access is off or over, or when its port is taken. Another program's line is never touched, and Funnel is never used.
 - **On means today only**, and closing Lume or the PC ends it. "Until a date, also after a restart" is a choice of its own, two weeks at
-  most; the last choice is marked the next time, while its day is ahead. While it is on, the window and the menu beside the clock say so, with a button that turns
-  it off and ends every session (in a narrow window, one press on the green light away).
+  most; the last choice is marked the next time, while its day is ahead. A small light in the window says how it stands (gray off, green on, amber when no phone gets through or it was shut). A press on it only opens what is
+  known, with the button that turns it off and ends every session; the menu beside the clock has one too.
 - **Each device is let in once, at the PC**, with a code and six digits to compare, and signs in with a key of its own plus a
   fingerprint, face or PIN (or a phrase, if you allow it). It asks for that again after an hour without use, never for anything at the PC.
   Within that hour whoever holds it unlocked is in. It may look only, or look, comment and answer, and you can remove it.

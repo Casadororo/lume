@@ -12,12 +12,12 @@ import { PAGES, openConnect } from "../src/connect.mjs"; import { APP, program }
 import { RULES } from "../src/agent.mjs";
 import { client } from "../src/client.mjs";
 import { entry } from "../src/entry.mjs";
-import { keyOf, notices } from "../src/notices.mjs";
+import { keyOf, notices, nowsOf, readWords, sawNow } from "../src/notices.mjs";
 import { answerCalls } from "../src/remote.mjs";
 import { LIMITS, answerOf, asWritten, asked, choiceNow, newest, pageIn, placeOf as spotOf, prose, readable, room, same, sayAnswers, sayChoice, sayComment, sayOnPiece, word } from "../src/say.mjs";
 import { Store, chosen, flat, isName } from "../src/store.mjs";
 import { beside, choose, data, folder, prefs, setPrefs } from "../src/where.mjs";
-import { bell, boot } from "./bell.mjs";
+import { bell, boot, hushed } from "./bell.mjs";
 import { writeCommand } from "./command.mjs";
 import { isHere, launch } from "./run.mjs";
 import { updates } from "./update.mjs";
@@ -55,10 +55,11 @@ function delivered(request) {
   let p = pathOf(url); if (!p || p.endsWith("/")) p += "index.html";
   const f = store.file(d.project, d.id, d.n, p); return f ? send(f, type(p), request, { "cache-control": "no-cache" }) : none();
 }
-const SHELL = new Set(["index.html", "shell.js", "shell.css", "main-view.js", "main-view.css", "far.js", "far.css", "connect.js", "connect.css", "archivo.woff2", "strip.html", "strip.js", "strip.css", "note.html", "note.js", "sound.wav"]);
+const SHELL = new Set(["index.html", "shell.js", "shell.css", "main-view.js", "main-view.css", "now.js", "now.css", "seen.js", "seen.css", "far.js", "far.css", "connect.js", "connect.css", "news.js", "news.css", "settings.js", "settings.css", "archivo.woff2", "strip.html", "strip.js", "strip.css", "note.html", "note.js", "sound.wav"]);
 function own(request) {
   const url = new URL(request.url), p = pathOf(url), [kind, name, ext, n, ...rest] = p.split("/");
   if (SHELL.has(p)) return send(path.join(here, p), type(p), request, { "cache-control": "no-store" });
+  if (p === "icon.svg") return send(path.join(here, "../assets/icon.svg"), type(p), request); // the sign of the app, in "Sobre"
   if (!store) return none();
   try {
     if (kind === "cover") { const f = store.cover(name, ext, +n); return f ? send(f, type(f), request) : none(); }
@@ -70,7 +71,7 @@ function own(request) {
 }
 
 // The open folder, and in it the last version of each delivery that was opened. seen.main has, for each main page, the word of each piece that was seen (see marksOf);
-// seen.words how many of the notices of each project were read; seen.told the last version that rang.
+// seen.now what stood in the page "Agora" of each project when the person last looked (see notices.mjs); seen.words how many of the notices of each project were read; seen.told the last version that rang.
 let store = null, seen = {}, watcher = null, soon, lost = "";
 // A file that the app writes for itself, beside the deliveries. What the disk refuses is tried again every two seconds, and the app goes on with what it
 // has in its memory: a disk that is full, or a program that holds the file, stops no delivery. soon(): at most 200 ms after the first change.
@@ -146,13 +147,14 @@ function news(d) {
   return { isNew: !was, marks: was ? Object.fromEntries(Object.entries(b.marks).filter(([id, word]) => was[id] !== word).map(([id]) => [id, was[id] ? "changed" : "new"])) : {}, questions: asked(b.book) };
 }
 function saw(d, ids) {
+  if (store.head(d.project, d.id, d.n)?.now) { if (sawNow(store, seen, d)) remember(); return; }
   const b = store.book(d.project, d.id, store.list().find(x => x.project === d.project && x.id === d.id)?.n); if (!b) return; const k = `${d.project}/${d.id}`, was = ((seen.main ||= {})[k] ||= {}); let some = false;
   for (const id of ids || Object.keys(b.marks)) if (Object.hasOwn(b.marks, id) && was[id] !== b.marks[id]) { was[id] = b.marks[id]; some = true; } if (some) remember();
 }
 const looked = l => { for (const d of l) seen[keyOf(d)] = Math.max(seen[keyOf(d)] || 0, d.n); remember(); tell("changed"); };
 const visited = d => { const k = keyOf(d); if (store.head(d.project, d.id, d.n)?.main && (seen[k] || 0) < d.n) { seen[k] = d.n; remember(); } };
-const bookOf = d => { const b = store.book(d.project, d.id, d.n); if (b && !seen.main?.[keyOf(d)]) saw(d); return b?.book || null; };
-const readNotices = () => { let some = false; for (const p of store?.projects() || []) { const n = store.notes(p).length; if (n > (seen.words?.[p] || 0)) { (seen.words ||= {})[p] = n; some = true; } } if (some) remember(); };
+const bookOf = d => { const b = store.book(d.project, d.id, d.n); if (b && !seen.main?.[keyOf(d)] && !store.head(d.project, d.id, d.n).now) saw(d); return b?.book || null; };
+const readNotices = list => { if (store && readWords(store, seen, list)) remember(); };
 const pass = (d, on) => { seen.passed ||= {}; if (on) seen.passed[keyOf(d)] = { n: d.n, given: held(d) }; else delete seen.passed[keyOf(d)]; remember(); tell("changed"); };
 const heardOf = () => notices(store, seen).filter((x, i) => x.unread || i < 30);
 const said = () => Object.fromEntries([...new Set(store.list().map(d => d.project))].map(p => [p, store.feedback(p).map(l => asWritten(store, p, l))]));
@@ -164,7 +166,7 @@ let far = null, leaving = false, spreading; const TEST = QUIET && !!process.env.
 const sealed = () => safeStorage.isEncryptionAvailable() && (process.platform !== "linux" || safeStorage.getSelectedStorageBackend() !== "basic_text");
 function openFar() {
   if (!sealed()) return; const view = client({ store: () => store, type }), problem = e => console.error("access from afar:", e.message), ports = TEST && process.env.LUME_GATE_PORTS?.split(",").map(Number);
-  const calls = gate => answerCalls(gate, { store: () => store, list: listed, said, notices: heardOf, book: bookOf, drawing, type, looked, visited, saw, readNotices, pass, changed: () => tell("changed") }, view.addressOf);
+  const calls = gate => answerCalls(gate, { store: () => store, list: listed, nows: () => nowsOf(store, seen), said, notices: heardOf, book: bookOf, drawing, type, looked, visited, saw, readNotices, pass, changed: () => tell("changed") }, view.addressOf);
   const run = QUIET ? (args, ms) => new Promise(y => { if (!app.emit("lume:tailscale", args, ms, y)) y({ none: true }); }) : program; // a test never starts the Tailscale of this PC: it answers itself, or there is none
   try { far = openConnect({ run, file: path.join(data(), "acesso"), mark: path.join(beside(), "acesso-retirados"), seal: t => safeStorage.encryptString(t), unseal: b => safeStorage.decryptString(b), ports: ports || undefined, localhost: TEST, files: view.files, serve: view.serve, calls, problem, changed: () => { ringer.mark(); tell("far"); } }); } catch (e) { problem(e); return; }
   far.resume().catch(problem); app.on("will-quit", e => { const last = far.quit(); if (last) { leaving = true; e.preventDefault(); last.finally(() => setTimeout(() => app.quit(), 20)); } }); // the windows are closed by then. Not in the same turn: Electron does not hear a quit while it is still at this one
@@ -172,7 +174,7 @@ function openFar() {
 
 // ---- telling the person ----
 const play = () => { if (!win) open({ behind: true }); if (win.webContents.isLoading()) win.webContents.once("did-finish-load", () => tell("sound")); else tell("sound"); };
-const ringer = bell({ open: show, window: () => (win && !win.isDestroyed() ? win : null), play, far: { sign: () => far?.sign(), shut: () => far?.shut(), off: () => far?.turnOff(), open: () => { show(); if (win.webContents.isLoading()) win.webContents.once("did-finish-load", () => tell("far", true)); else tell("far", true); } } }), count = () => ringer.mark(store ? notices(store, seen).filter(x => x.unread).length : 0);
+const ringer = bell({ open: show, settings: openSettings, window: () => (win && !win.isDestroyed() ? win : null), play, changed: () => tell("changed"), far: { sign: () => far?.sign(), shut: () => far?.shut(), off: () => far?.turnOff(), open: () => { show(); if (win.webContents.isLoading()) win.webContents.once("did-finish-load", () => tell("far", true)); else tell("far", true); } } }), count = () => ringer.mark(store ? notices(store, seen).filter(x => x.unread).length : 0);
 // The list in front of the eyes tells by itself what was delivered; a delivery that is open covers it.
 const looking = () => !!win && !win.isDestroyed() && win.isFocused() && !view;
 function check() {
@@ -181,7 +183,9 @@ function check() {
   const l = notices(store, seen).filter(x => (seen.told[x.key] || 0) < x.n); if (!l.length) { count(); return; }
   for (const x of l) seen.told[x.key] = Math.max(seen.told[x.key] || 0, x.n); remember();
   // with the window closed, its button comes to the taskbar, to carry the number
-  const loud = l.filter(x => x.unread && !x.quiet && (x.kind === "words" || !looking())); if (loud.length) { if (!win) open({ behind: true }); ringer.ring(loud.map(x => x.key)); } count();
+  const fresh = l.filter(x => x.unread && !x.quiet), loud = fresh.filter(x => x.kind === "words" || !looking()); if (loud.length) { if (!win) open({ behind: true }); ringer.ring(loud); } count();
+  // the card inside the window, also while the list is in front of the eyes
+  const cards = fresh.filter(x => !hushed(x)).map(({ key, n }) => ({ key, n })); if (cards.length) tell("arrived", cards);
 }
 // From the icon beside the clock or the shortcut: the window in front.
 function show() { if (prefs().left) setPrefs({ left: false }); if (!win) open(); else { if (win.isMinimized()) win.restore(); if (!QUIET) { win.show(); win.focus(); } } }
@@ -296,7 +300,9 @@ const laid = () => { if (band && frame) band.setBounds(frame.width > 0 ? { x: fr
 const cut = (s, n) => flat(s.slice(0, n)) + (s.length > n ? `… (mais ${s.length - n} letras)` : ""), says = (key, x, n = 400) => { const e = entry({ key, ...x }, null, { flat, chosen }); return `${e.asked}${/[?!:.]$/.test(e.asked) ? "" : ":"} ${cut(e.given, n)}`; };
 const over = page => { const v = new WebContentsView({ webPreferences: { preload: path.join(here, "strip.cjs"), focusOnNavigation: false, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } }); v.setBackgroundColor("#00000000"); v.webContents.loadURL(`lume://app/${page}`); saves(v.webContents); begins(v.webContents); return v; };
 // One that stands there already is left alone: put again, it would lose the keyboard. The balloon lies over the strip.
-const lift = (v, on) => { if (!v || !win || win.isDestroyed()) return; const kids = win.contentView.children, is = kids.includes(v); if (!on) { if (is) win.contentView.removeChildView(v); } else if (!is) win.contentView.addChildView(v, v === band && kids.includes(note) ? kids.indexOf(note) : undefined); };
+// While the dropdown of the access from afar is open the views stand aside, or it would lie under them. stoodAside: those that come back when it closes.
+let stoodAside = null; const standAside = v => { v.setVisible(false); if (!stoodAside.includes(v)) stoodAside.push(v); };
+const lift = (v, on) => { if (!v || !win || win.isDestroyed()) return; const kids = win.contentView.children, is = kids.includes(v); if (!on) { if (is) win.contentView.removeChildView(v); } else if (!is) { win.contentView.addChildView(v, v === band && kids.includes(note) ? kids.indexOf(note) : undefined); if (stoodAside) standAside(v); } }; // one that comes while they stand aside stands aside too
 function taken() {
   const had = store.answers(now.project, now.id, now.n), items = waiting().map(([key, x]) => ({ key, x, saved: had.get(key) })), is = JSON.stringify([placeOf(now), items.map(i => [i.key, i.x, i.saved?.id])]); if (shown?.is === is) return;
   const rest = shown && shown.place === placeOf(now) && !touched ? shown.at + 1500 - Date.now() : 0; clearTimeout(later); if (rest > 0) { later = setTimeout(() => strip(), rest); return; }
@@ -465,7 +471,8 @@ nativeTheme.on("updated", () => { if (win && !win.isDestroyed()) win.setTitleBar
 // Only the shell may ask for these.
 const ask = (name, f) => ipcMain.handle(name, (e, ...a) => { if (!win || e.sender !== win.webContents || !e.senderFrame?.url.startsWith("lume://app/")) throw new Error("not for you"); return f(...a); });
 const known = d => { if (!d || !isName(d.project) || !isName(d.id) || !Number.isInteger(d.n)) throw new Error("no such delivery"); return d; };
-ask("all", () => (store ? { folder: store.root, list: listed(), said: said(), pending: waiting().map(([key, x]) => ({ key: flat(key), id: key, ...x, text: textOf(now, key, x, store.answers(now.project, now.id, now.n).get(key)) })), left: now ? spare(now, waiting()).map(([slot, w]) => ({ slot, text: w.text, about: w.stood ? `Estava antes em “${w.question}”` : `Escrito para “${w.question || ""}”${w.choice ? `, “${w.choice}”` : ""}` })) : [], notices: heardOf(), far: far?.sign(), farShut: far?.shut(), bell: { sound: prefs().sound, boot: boot() } } : { folder: null, lost, usual: usual(), exists: Store.is(usual()), list: [], said: {}, far: far?.sign(), farShut: far?.shut() }));
+const chosenHere = () => ({ bell: { sound: prefs().sound, boot: boot(), pause: prefs().pause, muted: prefs().muted }, theme: prefs().theme });
+ask("all", () => (store ? { folder: store.root, list: listed(), nows: nowsOf(store, seen), said: said(), pending: waiting().map(([key, x]) => ({ key: flat(key), id: key, ...x, text: textOf(now, key, x, store.answers(now.project, now.id, now.n).get(key)) })), left: now ? spare(now, waiting()).map(([slot, w]) => ({ slot, text: w.text, about: w.stood ? `Estava antes em “${w.question}”` : `Escrito para “${w.question || ""}”${w.choice ? `, “${w.choice}”` : ""}` })) : [], notices: heardOf(), far: far?.sign(), farShut: far?.shut(), ...chosenHere() } : { folder: null, lost, usual: usual(), exists: Store.is(usual()), list: [], said: {}, far: far?.sign(), farShut: far?.shut(), ...chosenHere() }));
 ask("start", async other => {
   let dir = usual();
   if (other) { const r = await dialog.showOpenDialog(win, { title: "Onde ficam as entregas", buttonLabel: "Usar esta pasta", defaultPath: store ? path.dirname(store.root) : app.getPath("documents"), properties: ["openDirectory", "createDirectory"] }); if (r.canceled) return ""; try { dir = home(r.filePaths[0]); } catch (e) { return `Não consegui ler esta pasta. ${e.message}`; } }
@@ -484,18 +491,48 @@ ask("comment-piece", (d, piece, text) => sayOnPiece(store, known(d), piece, text
 // was: the answer that stood on the card, or nothing. A card of an older version, or one that shows an older answer, says nothing: "changed".
 ask("choose", (d, question, pick, text, was) => { const last = newest(store, known(d)); return !last || (choiceNow(store, d, question)?.id ?? null) !== (was ?? null) ? "changed" : sayChoice(store, d, question, pick, text); });
 ask("visited", d => visited(known(d)));
-ask("read-notices", () => readNotices());
+// no list: all the words are read
+ask("read-notices", l => { readNotices(Array.isArray(l) ? l.filter(x => isName(x?.project) && Number.isInteger(x.n)) : undefined); tell("changed"); });
 // The panel of the access from afar. Only this window has these: no call of remote.mjs leads here.
 const FAR = { on: o => far.turnOn({ host: o?.host, day: o?.day ?? null }), off: () => far.turnOff(), pair: o => far.pair({ say: o?.say, phrase: o?.phrase }), answer: (id, yes) => far.answer(id, yes === true), unpair: () => far.unpair(), allow: (id, say) => far.allow(id, say), remove: id => far.remove(id), unblock: id => far.unblock(id), reset: () => far.reset(), reopen: () => far.reopen(),
   ...Object.fromEntries(["begin", "again", "anyway", "another", "leave", "release", "calm", "take"].map(k => [k, o => far[k](o)])), here: how => far.here(QUIET && how === "behind" ? "front" : how), page: what => { if (!QUIET && Object.hasOwn(PAGES, what)) shell.openExternal(PAGES[what]); else if (!QUIET && what === "app" && APP) shell.openPath(APP); },
   copy: what => { const s = far.state(), t = { address: s.address, on: s.commands.on.join("\r\n"), off: s.commands.off.join("\r\n"), ...s.typed }[what]; if (t && !QUIET) clipboard.writeText(t); return !!t; } };
 ask("far", () => (far ? { ...far.state(), boot: boot(), folder: data() } : null));
 ask("far-do", (what, ...a) => { if (!far || !Object.hasOwn(FAR, what)) throw new Error("no such act"); return FAR[what](...a); });
-ask("prefs", p => { if (typeof p?.boot === "boolean") boot(p.boot); if (typeof p?.sound === "boolean") setPrefs({ sound: p.sound }); if (typeof p?.update === "boolean") { setPrefs({ update: p.update }); newer.turned(); } ringer.menu(); tell("changed"); });
+// false: the disk refused one of them. It counts all the same until the app ends, and the window puts back what was there.
+ask("prefs", p => { let kept = true; const write = some => { kept = setPrefs(some) && kept; }; if (typeof p?.boot === "boolean") boot(p.boot); if (typeof p?.sound === "boolean") write({ sound: p.sound });
+  if (["system", "light", "dark"].includes(p?.theme)) { write({ theme: p.theme }); nativeTheme.themeSource = p.theme; } if (Number.isFinite(p?.pause) && p.pause >= 0) write({ pause: p.pause }); if (Array.isArray(p?.muted) && p.muted.every(isName)) write({ muted: [...new Set(p.muted)] });
+  if (typeof p?.update === "boolean") { write({ update: p.update }); newer.turned(); } ringer.menu(); tell("changed"); return kept; });
+// What else the settings ask for. The addresses are fixed here: the window gives only the name of one. In a test nothing leaves the app: it hears what would be opened.
+const PLACES = { manual: "https://github.com/Casadororo/lume/blob/main/docs/manual.md", github: "https://github.com/Casadororo/lume" }, LICENSE = JSON.parse(fs.readFileSync(path.join(here, "../package.json"), "utf8")).license;
+let section = "general"; // of the settings: the one that was open, until the app ends, also when the window is made anew
+ask("section", name => (typeof name === "string" ? (section = word(name, 20)) : section));
+ask("about", () => ({ version: app.getVersion(), license: LICENSE }));
+ask("page", name => { if (!Object.hasOwn(PLACES, name)) return; if (QUIET) app.emit("lume:outside", PLACES[name]); else shell.openExternal(PLACES[name]); });
+ask("logs", () => { if (QUIET) app.emit("lume:outside", data()); else shell.openPath(data()); }); // where erros.log is
+ask("quit", () => { setPrefs({ left: true }); app.quit(); }); // as "Sair" beside the clock
+function openSettings() { show(); const say = () => tell("settings"); if (win.webContents.isLoading()) win.webContents.once("did-finish-load", say); else { win.webContents.focus(); say(); } }
 ask("try-sound", () => play());
 ask("update", what => { if (what === "look") newer.look(); if (what === "go") newer.go(); return INSTALLED || QUIET ? newer.state() : null; });
 ask("release", () => { if (!QUIET) shell.openExternal("https://github.com/Casadororo/lume/releases/latest"); });
-ask("reveal", async () => { const mine = view; await ready; if (mine && view === mine) { mine.setVisible(true); mine.webContents?.focus(); } });
+ask("reveal", async () => { const mine = view; await ready; if (!mine || view !== mine) return; if (stoodAside) { stoodAside.push(mine); return; } mine.setVisible(true); mine.webContents?.focus(); });
+// A view lies over all that the window draws, so what drops from a bar beside a page would lie under it. For that the views that are in sight give their pictures, and then step aside.
+const inSightViews = () => win.contentView.children.filter(v => v.webContents && v.webContents !== win.webContents && v.getVisible());
+// The picture of a view, as large as the view is now. One whose size has just changed may still give the picture of before, and a page that is stuck may give none, or
+// never answer: it is asked again until the picture has the shape of the view, and after STILL_WAIT the last that came is taken, if one came.
+const STILL_WAIT = 3000, inMs = ms => new Promise(y => setTimeout(y, Math.max(0, ms)));
+async function still(v) {
+  let last = null;
+  for (const end = Date.now() + STILL_WAIT; v.webContents && !v.webContents.isDestroyed(); await inMs(40)) {
+    const i = await Promise.race([v.webContents.capturePage().catch(() => null), inMs(end - Date.now())]), b = v.getBounds();
+    if (i && !i.isEmpty()) { last = i; const s = i.getSize(); if (Math.abs(s.width * b.height / (s.height * b.width) - 1) < .01) break; }
+    if (Date.now() >= end) break;
+  }
+  return last && { ...v.getBounds(), src: last.toDataURL() };
+}
+// of what there is something to see: the balloon that is put away has one dot of it in the window
+ask("picture", async () => (await Promise.all(inSightViews().filter(v => (b => b.width > 0 && b.height > 0 && b.x + b.width > 1)(v.getBounds())).map(still))).filter(Boolean));
+ask("aside", on => { if (on && !stoodAside) { stoodAside = inSightViews(); for (const v of stoodAside) v.setVisible(false); } else if (!on && stoodAside) { for (const v of stoodAside) if (v.webContents && !v.webContents.isDestroyed()) v.setVisible(true); stoodAside = null; } });
 ask("write", key => { if (typeof key !== "string" || !view || !drafts[placeOf(now)]?.given[key]?.asks) return; if (key !== writing) settle(); writing = key; strip("", true); view.webContents.send("show", key); });
 ask("beside", l => { if (!now || !Array.isArray(l)) return; const was = lastOwn !== null && rowsIn.get(lastOwn) === false; rowsIn = new Map(l.filter(Array.isArray).map(([k, on]) => [k, on === true])); if (frame?.round && waiting().length && was !== (lastOwn !== null && rowsIn.get(lastOwn) === false)) strip(); });
 ask("drop", slot => { if (!now) return; const w = drafts[placeOf(now)]?.words; if (w && typeof slot === "string" && Object.hasOwn(w, slot)) delete w[slot]; tidy(placeOf(now)); tell("changed"); });
@@ -575,7 +612,7 @@ function open({ behind = false } = {}) {
   win.webContents.on("before-input-event", (_e, k) => { if (k.type === "keyDown" && k.key === "F12") win.webContents.toggleDevTools(); });
   win.once("ready-to-show", () => { if (QUIET) win.showInactive(); else if (behind) { if (process.platform === "win32") { win.setOpacity(0); win.showInactive(); win.minimize(); win.setOpacity(1); } else win.minimize(); } else win.show(); count(); });
   win.on("close", () => leave());
-  win.on("closed", () => { win = null; view = null; band?.webContents?.close(); note?.webContents?.close(); band = note = null; bandReady = noteReady = false; });
+  win.on("closed", () => { win = null; view = null; band?.webContents?.close(); note?.webContents?.close(); band = note = null; bandReady = noteReady = false; stoodAside = null; });
   win.on("focus", () => { tell("changed"); });
   win.loadURL("lume://app/index.html");
 }
@@ -591,6 +628,8 @@ else {
   app.on("select-client-certificate", (e, _w, _u, _l, use) => { e.preventDefault(); use(); }); // a site that asks who the person is gets no certificate of theirs
   app.on("will-quit", () => { for (const p of pens) p.last(); });
   app.on("window-all-closed", () => { /* it stays beside the clock, and tells what arrives */ });
+  // Ctrl+, opens the settings from anywhere, also from inside a delivered page, which has the keyboard then. A page makes no such key by itself.
+  app.on("web-contents-created", (_e, wc) => wc.on("before-input-event", (e, k) => { if (k.type === "keyDown" && k.key === "," && k.control && !k.alt && !k.shift && win) { e.preventDefault(); openSettings(); } }));
   app.whenReady().then(() => {
     // The last net. Electron answers an error that nobody caught with a box of the system, which holds the app until somebody presses it, and there may be nobody.
     process.on("uncaughtException", e => { mishap(e); tell("trouble", "Algo falhou dentro do Lume, e ele continua aberto. O que houve está em erros.log, na pasta das configurações dele."); }); process.on("unhandledRejection", mishap);
@@ -606,6 +645,7 @@ else {
       pages.on("will-download", (e, i) => { if (name === "covers" || !i.hasUserGesture() || !spend(5000)) e.preventDefault(); });
     }
     session.defaultSession.setPermissionRequestHandler((_w, _p, yes) => yes(false)); quiet();
+    if (!QUIET) nativeTheme.themeSource = prefs().theme; // in a test the theme is chosen by the test
     ringer.start(); openFar(); const last = folder(); if (last) { if (fs.existsSync(last)) use(last); else lost = last; }
     if (INSTALLED) { writeCommand(); newer.look(); setInterval(newer.look, 864e5).unref(); } if (QUIET) app.on("lume:latest", newer.heard);
     if (process.argv.includes("--tray")) count(); else show();

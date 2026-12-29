@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta http-equiv="content-security-policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self'">
 <title>Lume</title>
-<link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="main-view.css"><link rel="stylesheet" href="far.css"><link rel="stylesheet" href="connect.css">
+<link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="main-view.css"><link rel="stylesheet" href="now.css"><link rel="stylesheet" href="far.css"><link rel="stylesheet" href="connect.css"><link rel="stylesheet" href="news.css"><link rel="stylesheet" href="settings.css"><link rel="stylesheet" href="seen.css">
 <body>
 <header id="top"></header>
 <main id="home"></main>
@@ -12,13 +12,19 @@
   <div id="stage"></div>
   <aside id="talk" aria-label="Comentários"></aside>
 </section>
-<div id="news" popover aria-label="Avisos"></div>
+<div id="news" popover role="dialog" aria-label="Avisos" tabindex="-1"></div>
+<section id="cards" aria-label="Chegou agora"></section>
+<p id="heard" class="unseen" role="status"></p>
+<dialog id="settings" tabindex="-1" aria-labelledby="settings-name"></dialog>
 <dialog id="far" tabindex="-1" aria-labelledby="far-name"></dialog>
-<dialog id="update" aria-labelledby="update-title"></dialog>
 <div id="note" role="status" popover="manual"></div>
 <script src="main-view.js"></script>
+<script src="now.js"></script>
+<script src="seen.js"></script>
 <script src="connect.js"></script>
 <script src="far.js"></script>
+<script src="news.js"></script>
+<script src="settings.js"></script>
 <script src="shell.js"></script>
 </body>
 </html>

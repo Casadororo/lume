@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { client } from "../src/client.mjs";
 import { openGate } from "../src/gate/gate.mjs";
-import { keyOf, notices } from "../src/notices.mjs";
+import { keyOf, notices, nowsOf, sawNow } from "../src/notices.mjs";
 import { typeOf } from "../src/pages.mjs";
 import { answerCalls } from "../src/remote.mjs";
 import { asWritten, asked as askedIn } from "../src/say.mjs";
@@ -26,6 +26,7 @@ function played(store, seen, changed) {
     return { isNew: !was, marks: Object.fromEntries(marks), questions: askedIn(b.book) };
   };
   const saw = (d, ids) => {
+    if (store.head(d.project, d.id, d.n)?.now) { if (sawNow(store, seen, d)) changed(); return; }
     const b = store.book(d.project, d.id, d.n), was = ((seen.main ||= {})[keyOf(d)] ||= {});
     for (const id of ids || Object.keys(b?.marks || {})) if (Object.hasOwn(b.marks, id)) was[id] = b.marks[id]; changed();
   };
@@ -38,9 +39,9 @@ function played(store, seen, changed) {
   };
   const looked = l => { for (const d of l) seen[keyOf(d)] = Math.max(seen[keyOf(d)] || 0, d.n); changed(); };
   return {
-    store: () => store, type: typeOf, drawing, saw, looked, changed, visited: d => looked([d]), list: () => store.list().map(listed),
+    store: () => store, type: typeOf, drawing, saw, looked, changed, visited: d => looked([d]), list: () => store.list().map(listed), nows: () => nowsOf(store, seen),
     said: () => Object.fromEntries(store.projects().map(p => [p, store.feedback(p).map(l => asWritten(store, p, l))])), notices: () => notices(store, seen).filter((x, i) => x.unread || i < 30),
-    book: d => { const b = store.book(d.project, d.id, d.n); if (b && !seen.main?.[keyOf(d)]) saw(d); return b?.book || null; },
+    book: d => { const b = store.book(d.project, d.id, d.n); if (b && !seen.main?.[keyOf(d)] && !store.head(d.project, d.id, d.n).now) saw(d); return b?.book || null; },
     readNotices() { seen.words = Object.fromEntries(store.projects().map(p => [p, store.notes(p).length])); changed(); },
     pass(d, on) { seen.passed ||= {}; if (on) seen.passed[keyOf(d)] = d.n; else delete seen.passed[keyOf(d)]; changed(); },
   };

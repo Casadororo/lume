@@ -5,12 +5,25 @@ abrir. A conversa continua no chat do Claude Code, e o app não precisa estar ab
 você tenha escolhido **Sair**.
 
 - **Desde a última vez que você olhou:** o que é novo ou mudou vem primeiro, grande, e a parede toma a cor dele. As setas ← e → passam para o próximo.
-- **Duas visões de cada projeto:** em **Páginas**, as entregas avulsas, para olhar uma vez. Em **Principal**, a página que fica e
-  cresce: os capítulos, cada peça com as versões de antes e o motivo de terem saído, as perguntas que esperam você e as decisões
+- **Já vistas:** o que você já viu fica embaixo, separado pelo dia em que chegou a última versão: **Hoje**, **Ontem** e **Últimos 3 dias**.
+  O que é mais antigo fica dobrado numa linha, **Mais antigas**, com a conta; ao abrir, vem separado em **Esta semana** e depois por mês.
+  Se não há nada dos últimos dias, a parte mais nova das antigas já fica aberta. O que é novo ou espera resposta nunca é dobrado, e as
+  setas passam só pelo que está à vista. No celular é igual.
+- **Três visões de cada projeto:** em **Páginas**, as entregas avulsas, para olhar uma vez. Em **Agora**, o resumo de em que ponto o
+  produto está: o que está sendo feito, o que a próxima versão já tem e o que vem depois. Ela é só para ler, muda várias vezes por dia sem
+  som nem número, e um ponto ao lado do nome diz que mudou desde que você olhou. A hora, no alto dela, abre como ela estava antes. Em
+  **Principal**, a página que fica e cresce: os capítulos, cada peça com as versões de antes e o motivo de terem saído, as perguntas que esperam você e as decisões
   com as suas palavras. Só o que mudou desde a sua última visita aparece marcado.
-- **Avisos:** quando algo chega, o Lume toca um som e põe o número de novidades no ícone, na barra de tarefas (no Ubuntu, no dock) e muda o que fica ao lado do relógio.
-  O agente também manda recados, que ficam em **Avisos**, no alto da janela. O som é do próprio app e não depende das notificações do
-  sistema; ele se desliga em **Avisos**. Fechar a janela não desliga o app: para isso, botão direito no ícone ao lado do relógio, **Sair**.
+- **Avisos:** quando algo chega, o Lume toca um som, põe o número de novidades no ícone, na barra de tarefas (no Ubuntu, no dock) e muda o
+  que fica ao lado do relógio. Com a janela à vista e nenhuma página aberta, um cartão no canto mostra o que chegou e sai sozinho.
+  O sino, no alto da janela, abre os **Avisos**: o que chegou, separado por dia, em **Não lidos** e **Todos**, com os recados que o agente
+  manda. Um clique num aviso de página a abre; o botão de marcar, em cada linha, dá o aviso por lido sem abrir nada, o que é o mesmo que
+  marcar a página como vista (uma pergunta sem resposta continua esperando). Os recados que apareceram inteiros contam como lidos quando
+  você fecha o painel; um recado longo, depois de **Ler tudo**. No painel dá para silenciar tudo por 1 hora ou até amanhã às 8h, e no menu
+  de cada aviso, silenciar só o projeto dele; o ícone ao lado do relógio também silencia por 1 hora. Silenciado, nada toca nem mostra
+  cartão, mas tudo entra na lista e no número. O som é do próprio app e não depende das notificações do sistema; ele se desliga em **Configurações** > **Avisos** ou no menu do
+  ícone ao lado do relógio. No celular, os avisos têm a mesma lista, sem o silêncio, porque o celular não toca. Fechar a janela não desliga
+  o app: para isso, botão direito no ícone ao lado do relógio, **Sair**.
 - **Versões:** cada entrega é uma cópia congelada. As antigas continuam abrindo.
 - **Escolhas na página:** o que você escolhe fica marcado, e uma barra no canto conta o que falta salvar. **Salvar** ou Ctrl+S manda tudo
   para o agente. **Descartar** desfaz. O que espera aparece também nos comentários, ao lado, e na própria barra quando eles estão
@@ -35,22 +48,36 @@ você tenha escolhido **Sair**.
    [`lume-amd64.deb`](https://github.com/Casadororo/lume/releases/latest/download/lume-amd64.deb) e rode `sudo apt install ./lume-amd64.deb`.
    A senha é para o perfil do AppArmor que vem no pacote: sem ele, o Ubuntu não deixa o app isolar as páginas.
 2. Na primeira vez, escolha a pasta das entregas. Pode ser qualquer lugar, e uma só serve para todos os projetos.
-3. Em **Pasta e agente**, no alto da janela, clique em **Copiar instruções do agente** e cole no `CLAUDE.md` do projeto.
+3. Abra as **Configurações** (a engrenagem no alto da janela, ou Ctrl+,) e, em **Agente**, clique em **Copiar instruções**. Cole no
+   `CLAUDE.md` do projeto.
 
 O comando `lume`, que o agente usa, aparece quando o app abre pela primeira vez (no Ubuntu, já na instalação). `lume --help` mostra tudo. Desinstalar
 não apaga a pasta das entregas.
 
-Quando sai uma versão nova, o Lume a baixa sozinho, confere se o arquivo é o que foi publicado e mostra um botão no alto da janela. Nele,
-**Atualizar agora** instala: o Lume fecha e abre de novo sozinho, e as entregas e os comentários ficam. O Ubuntu pede a sua senha; no
-Windows, a versão nova também entra quando você sai do Lume. Na mesma janelinha você desliga o download automático, e em **Pasta e
-agente** > **Procurar versão nova** você procura na hora.
+Quando sai uma versão nova, o Lume a baixa sozinho, confere se o arquivo é o que foi publicado e mostra um botão no alto da janela, que
+leva a **Configurações** > **Atualizações**. Ali **Atualizar agora** instala: o Lume fecha e abre de novo sozinho, e as entregas e os
+comentários ficam. O Ubuntu pede a sua senha; no Windows, a versão nova também entra quando você sai do Lume. Na mesma seção você
+desliga o download automático (**Atualizar sozinho**) e procura na hora (**Procurar versão nova**).
 
 O app se chamava Vitrine: onde o comando `vitrine` já existia ele continua, e uma pasta daquela época abre como está (nela, `.lume` se
 chama `.vitrine`).
 
+## Configurações
+
+A engrenagem no alto da janela, Ctrl+, de qualquer lugar do app, ou **Configurações** no menu do ícone ao lado do relógio. O que você
+muda vale na hora, sem **Salvar**. Se o disco não aceitar gravar, o controle volta como estava e diz.
+
+- **Geral:** aparência (a do sistema, clara ou escura), abrir junto com o sistema e **Sair do Lume**.
+- **Avisos:** o som, com **Ouvir**; silenciar por uma hora ou até amanhã às 8h; e o som de cada projeto.
+- **Entregas:** a pasta, o que há nela, **Abrir a pasta** e **Trocar de pasta**. Nada é movido ao trocar.
+- **Agente:** **Copiar instruções** para o `CLAUDE.md` do projeto.
+- **Acesso de fora:** como ele está, e **Gerenciar**.
+- **Atualizações:** a versão em uso, a nova e o que mudou nela.
+- **Sobre:** versão, licença, o manual, o GitHub e a pasta de registros, onde fica o `erros.log`.
+
 ## Acesso de fora
 
-Em **Pasta e agente**, **Acesso de fora** deixa os seus aparelhos olharem, comentarem e responderem pela sua rede do Tailscale. De
+Em **Configurações** > **Acesso de fora**, **Gerenciar** abre o painel que deixa os seus aparelhos olharem, comentarem e responderem pela sua rede do Tailscale. De
 fora não dá para executar, apagar nem mudar configurações.
 
 No aparelho, o que você marca espera embaixo da tela, com **Descartar** e **Salvar**, também nas perguntas da página principal. Numa opção
@@ -74,8 +101,12 @@ O Lume acha o nome do PC e liga o Tailscale Serve sozinho, só nas suas duas por
 Uma ligação de outro programa nessas portas não é tocada, e com o Funnel aberto nelas o acesso não liga. Para um notebook, ou com outro nome,
 o endereço e os comandos estão em **Fazer à mão**.
 
-Enquanto está ligado, o alto da janela e o menu do ícone ao lado do relógio avisam, com **Desligar agora**, que encerra todos na hora.
-Numa janela estreita fica só a luz verde: clique nela e o botão está no painel.
+No alto da janela, e ao lado do título de uma página aberta, há uma luz pequena: cinza com o acesso desligado, verde com ele ligado, e um
+triângulo âmbar quando o celular não chega, quando o acesso está fechado por enquanto ou quando o Lume o desligou. Um clique nela não muda
+nada: abre um quadro que diz há quanto tempo está ligado, até quando fica e quais aparelhos o usam, os abertos agora primeiro. Dali saem
+**Desligar o acesso**, que encerra todos na hora, e **Gerenciar aparelhos**, que abre o painel. Desligado o acesso, o quadro continua ali,
+com **Ligar de novo** até o mesmo dia de antes; se o Tailscale pedir algo, o painel abre no que falta. Com uma página aberta, ela fica parada
+por baixo do quadro e volta como estava quando ele fecha. O menu do ícone ao lado do relógio também avisa, com **Desligar agora**.
 Um aparelho que só olha também pode marcar coisas como vistas.
 O aparelho pede a digital uma vez e volta sozinho depois de apagar a tela, perder a rede, fechar o Lume no celular ou o PC reiniciar (com uma
 data). Pede de novo depois de uma hora sem uso, a cada doze horas, se você desligar e ligar o acesso, ou depois de tocar em **Sair**. A digital
@@ -94,6 +125,7 @@ quem fez o quê.
 ```
 Lume/
   <projeto>/
+    now/v1/  v2/           a página Agora: now.json, com as imagens dela
     main/v1/  v2/          a página principal: main.json, com as imagens e as páginas dela
     <entrega>/v1/  v2/     a página inteira de cada versão
     comentarios.md         o que você disse, para ler sem o app

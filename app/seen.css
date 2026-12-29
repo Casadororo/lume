@@ -1,0 +1,14 @@
+/* The shelf of what was seen, parted by time (seen.js). The same on the PC and on a phone, in the colours of each. */
+.shelf .age { font-size: .84rem; font-weight: 600; line-height: 1.2; color: var(--soft); margin: 0 0 12px; }
+.shelf .wall + .age, #older > .age:first-child { margin-top: 28px; }
+.shelf > header + .age { margin-top: 4px; }
+/* the line that folds the old ones: the whole of it is pressed */
+.shelf .fold { display: flex; align-items: center; justify-content: flex-start; gap: 0; width: 100%; min-height: 52px; margin-top: 30px; padding: 0; border: 0; border-top: 1px solid var(--edge); border-radius: 0; background: none; color: var(--ink); font-size: .94rem; font-weight: 700; text-align: left; }
+.shelf .fold:hover, .shelf .fold:active { background: linear-gradient(var(--lift), transparent); }
+.shelf .fold .many { margin-left: 9px; font-weight: 500; color: var(--soft); font-variant-numeric: tabular-nums; }
+.shelf .fold .chevron { width: 18px; height: 18px; margin-left: 8px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+.shelf .fold[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+#older > .age:first-child { margin-top: 10px; }
+/* every part has the same columns, whatever it holds, and they do not change when the old ones are opened */
+#home .shelf.seen.full .wall:not(.grid) { grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); }
+@media (prefers-reduced-motion: reduce) { .shelf .fold .chevron { transition: none; } }

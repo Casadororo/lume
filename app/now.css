@@ -1,0 +1,39 @@
+/* The page "Agora" (now.js), the same on the PC and on a phone. The board at the top and the closing word are painted in the colour of the project;
+   the stop where the product is now takes the colour across from it. */
+#home.agora { --sign: oklch(.44 calc(var(--c) * 1.2) var(--h)); --on: oklch(.975 .01 var(--h)); --here: oklch(.76 .16 calc(var(--h) + 180)); padding: 0; user-select: text; -webkit-user-select: text; }
+.agora .in { max-width: 1240px; margin: 0 auto; padding-inline: max(20px, env(safe-area-inset-left, 0px)) max(20px, env(safe-area-inset-right, 0px)); }
+.agora p, .agora h2, .agora h3, .agora ul, .agora ol { margin: 0; padding: 0; } .agora ul, .agora ol { list-style: none; } .agora p, .agora h2, .agora h3, .agora li { overflow-wrap: anywhere; }
+
+.agora .sign-board { background: var(--sign); color: var(--on); } .agora .sign-board .in { padding-block: 20px 30px; }
+.agora .sign-board .from { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: inherit; font-size: 1rem; min-height: 40px; } .agora .sign-board .from b { color: inherit; font-weight: 750; font-stretch: 112%; }
+.agora .sign-board select { width: auto; min-height: 40px; padding: 4px 8px; font-size: max(16px, 1rem); color: inherit; background: none; border: 1px solid color-mix(in oklab, var(--on) 40%, transparent); border-radius: 5px; } .agora .sign-board option { color: var(--ink); background: var(--deep); }
+.agora .sign-board button { min-height: 40px; color: var(--sign); background: var(--on); border-color: var(--on); font-weight: 700; } .agora .sign-board :focus-visible { outline-color: var(--on); }
+.agora .state { font-size: clamp(2rem, 1.2rem + 3.6vw, 3.9rem); font-weight: 850; line-height: 1.03; letter-spacing: -.02em; max-width: 19ch; text-wrap: balance; margin-top: 12px; }
+.agora .state ~ p { font-size: 1.18rem; line-height: 1.4; max-width: 46ch; margin-top: 14px; } .agora .state ~ p.since { font-size: 1.02rem; font-weight: 700; }
+
+.way { display: grid; margin-top: 28px !important; } .way li { position: relative; padding: 0 0 20px 32px; } .way li:last-child { padding-bottom: 0; }
+.way li::before { content: ""; position: absolute; left: 0; top: 4px; width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid var(--on); background: var(--sign); z-index: 1; } .way .done::before { background: var(--on); } .way .now::before { background: var(--here); }
+.way li:not(:last-child)::after { content: ""; position: absolute; left: 7px; top: 10px; bottom: -8px; width: 2px; background: var(--on); opacity: .5; }
+.way b { display: block; font-size: 1.1rem; font-weight: 750; line-height: 1.28; } .way li > span { display: block; margin-top: 2px; opacity: .9; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.agora .part { padding: 36px 0 8px; } .agora .part:last-child { padding-bottom: 44px; } .agora .part h2 { font-size: clamp(1.6rem, 1.3rem + 1.1vw, 2.3rem); font-weight: 850; line-height: 1.1; letter-spacing: -.01em; margin-bottom: 18px; } .agora .part h2 + p { font-size: 1.1rem; max-width: 60ch; } .agora .part p + .cards { margin-top: 22px; }
+.agora .cards { display: grid; gap: 32px clamp(24px, 2.6vw, 44px); padding: 0; border: 0; max-width: none; } .agora .cards img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: var(--deep); margin-bottom: 13px; }
+.agora .zoom { display: block; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: 6px; cursor: zoom-in; margin-bottom: 13px; } .agora .zoom img { margin: 0; }
+.agora h3 { font-size: 1.25rem; font-weight: 780; line-height: 1.2; } .agora h3 .tag { display: inline-block; margin-left: 2px; vertical-align: .12em; } .agora article p, .agora .lines p { font-size: 1.06rem; line-height: 1.45; margin-top: 5px; max-width: 58ch; }
+.agora .lines { border-top: 1px solid var(--edge); } .agora .cards + .lines { margin-top: 32px; } .agora .lines li { padding: 14px 0; border-bottom: 1px solid var(--edge); } .agora .lines h3 { font-size: 1.12rem; }
+.agora .word { background: var(--sign); color: var(--on); margin-top: 44px; padding: 34px 0 40px; } .agora .word p { font-size: 1.25rem !important; line-height: 1.4; max-width: 44ch !important; } .agora .word p + p { font-size: 1.08rem !important; margin-top: 12px; max-width: 56ch !important; }
+
+@media (min-width: 860px) {
+  .agora .in { padding-inline: 40px; } .agora .sign-board .in { padding-block: 34px 48px; }
+  .way { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-top: 42px !important; } .way li { padding: 30px 28px 0 0; } .way li::before { top: 0; } .way li:not(:last-child)::after { left: 10px; right: -6px; top: 7px; bottom: auto; width: auto; height: 2px; }
+  .agora .part { padding-top: 56px; } .agora .cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); } .agora .cards > :only-child { max-width: 760px; }
+  .agora .lines { display: grid; grid-template-columns: 1fr 1fr; column-gap: clamp(24px, 2.6vw, 44px); border: 0; } .agora .lines li { border-bottom: 0; border-top: 1px solid var(--edge); }
+}
+
+/* the way to it, from the list of all the projects */
+.nows { display: grid; gap: 8px; } .nows button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; justify-content: stretch; justify-items: start; text-align: left; padding: 11px 15px; font-weight: 400; width: 100%; }
+.nows .from { grid-column: 1; } .nows strong { grid-column: 1; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; } .nows .dot { grid-area: 1 / 2 / 3 / 3; align-self: center; }
+/* that something in it is new, without a number: it asks for nothing */
+.dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: currentColor; margin-left: 7px; }
+#home > .nows { padding-bottom: 18px; } .show + .nows { padding: 18px var(--side) 0 !important; }

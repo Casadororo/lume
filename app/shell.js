@@ -4,7 +4,7 @@ const $ = q => document.querySelector(q);
 const el = (name, props = {}, ...kids) => { const e = document.createElement(name); for (const [k, v] of Object.entries(props)) { if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (k in e && k !== "list") e[k] = v; else if (v != null && v !== false) e.setAttribute(k, v); } e.append(...kids.filter(k => k != null && k !== false)); return e; };
 const fill = (e, ...kids) => e.replaceChildren(...kids.filter(k => k != null && k !== false && k !== ""));
 let all = [], said = {}, home = {}, project = "", at = null, picking = false, pick = null, wide = false, page = { back: false }, shown = "", view = "", known = 0; // known: the newest version when this one was opened
-const ICONS = { left: "M15 5l-7 7 7 7", back: "M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2", again: "M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6", folder: "M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" };
+const ICONS = { bell: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21.5h4", gear: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M19.4 13.5l1.8 1.4-2 3.4-2.1-.9a7.5 7.5 0 0 1-2.4 1.4l-.3 2.2h-4l-.3-2.2a7.5 7.5 0 0 1-2.4-1.4l-2.1.9-2-3.4 1.8-1.4a7.6 7.6 0 0 1 0-3l-1.8-1.4 2-3.4 2.1.9a7.5 7.5 0 0 1 2.4-1.4l.3-2.2h4l.3 2.2a7.5 7.5 0 0 1 2.4 1.4l2.1-.9 2 3.4-1.8 1.4a7.6 7.6 0 0 1 0 3z", left: "M15 5l-7 7 7 7", back: "M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2", again: "M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6", folder: "M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" };
 const icon = name => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICONS[name]); s.append(p); return s; };
 const tool = (name, title, onclick) => el("button", { className: "bare icon", title, "aria-label": title, onclick }, icon(name));
 
@@ -66,17 +66,17 @@ const sign = text => { const h = el("h2", { className: "sign" }, text); h.datase
 function letterAll() { for (const h of document.querySelectorAll(".sign")) { const label = h.closest(".label"); letter(h, label ? Math.max(64, Math.min(label.clientHeight * .58, label.clientHeight - 126 - Math.min(130, label.querySelector("p")?.scrollHeight || 0))) : 260); } }
 
 function rail() {
-  const names = [...new Set(all.map(d => d.project))].sort(), main = mainNow(), pages = all.filter(d => !d.main && (!scope() || d.project === scope())), news = p => all.filter(d => !p || d.project === p).reduce((n, d) => n + (d.main ? waiting(d) : calls(d) ? 1 : 0), 0);
-  const side = (v, name, n) => el("button", { "aria-pressed": String(sight() === v), onclick: () => { if (sight() === v) return; view = v; draw(); $("#home").scrollTop = 0; } }, name, n ? el("span", { className: "count", title: "Para você ver ou responder" }, String(n)) : null);
+  const names = projects(), main = mainNow(), pages = all.filter(d => !d.main && (!scope() || d.project === scope())), news = p => all.filter(d => !p || d.project === p).reduce((n, d) => n + (d.main ? waiting(d) : calls(d) ? 1 : 0), 0);
+  const side = (v, name, n, d) => el("button", { "aria-pressed": String(sight() === v), onclick: () => { if (sight() === v) return; if (d && !scope()) project = d.project; view = v; draw(); $("#home").scrollTop = 0; } }, name, typeof n === "number" ? (n ? el("span", { className: "count", title: "Para você ver ou responder" }, String(n)) : null) : n);
+  // With all the projects in sight the same buttons stand there, and lead to the project whose page changed last.
+  const l = scope() ? [nowNow()].filter(Boolean) : nows(), m = scope() ? [main].filter(Boolean) : all.filter(d => d.main), sides = [l.length && side("now", "Agora", dot(l.find(d => d.later) || l[0]), l[0]), m.length && side("main", "Principal", m.reduce((n, d) => n + waiting(d), 0), m[0]), pages.length && side("pages", "Páginas", pages.filter(calls).length)].filter(Boolean);
   const row = (p, name) => el("button", { "aria-current": project === p ? "page" : null, onclick: () => { project = p; shown = ""; view = ""; draw(); $("#home").scrollTop = 0; } }, name, news(p) ? el("span", { className: "count", title: "Para você ver ou responder" }, String(news(p))) : null);
-  const item = (text, f, title) => el("button", { title, onclick: () => { $("#menu").hidePopover(); f(); } }, text);
   fill($("#top"), el("h1", {}, "Lume"), el("nav", { "aria-label": "Projetos" }, ...(names.length > 1 ? [row("", "Todos"), ...names.map(p => row(p, p))] : [])),
-    main && pages.length ? el("div", { className: "sides", role: "group", "aria-label": "O que mostrar" }, side("main", "Principal", waiting(main)), side("pages", "Páginas", pages.filter(calls).length)) : null,
+    sides.length > 1 ? el("div", { className: "sides", role: "group", "aria-label": "O que mostrar" }, ...sides) : null,
+    newer?.version ? el("button", { className: "bare", onclick: () => settingsOpen("update") }, `Atualizar para a ${newer.version}`) : null,
     farSign(),
-    newer?.version ? el("button", { className: "bare", onclick: () => $("#update").showModal() }, `Atualizar para a ${newer.version}`) : null,
-    home.folder ? el("button", { className: "bare", popovertarget: "news" }, "Avisos", home.notices.some(x => x.unread) ? el("span", { className: "count", title: "Ainda não vistos" }, String(home.notices.filter(x => x.unread).length)) : null) : null,
-    home.folder ? el("button", { className: "bare", popovertarget: "menu" }, "Pasta e agente") : null,
-    home.folder ? el("div", { id: "menu", popover: "auto" }, item("Copiar instruções do agente", async () => { await app.rules(); note("Instruções copiadas. Cole no CLAUDE.md do projeto."); }), item("Abrir a pasta", () => app.show(), home.folder), item("Trocar de pasta", () => start(true)), item("Acesso de fora", farOpen, "Ver o Lume no celular ou no notebook"), newer ? item("Procurar versão nova", () => { $("#update").showModal(); if (!newer.version) app.update("look"); }, `Você usa a ${newer.have}`) : null) : null); fitTop();
+    home.folder ? newsButton() : null,
+    tool("gear", "Configurações", () => settingsOpen())); fitTop();
 }
 
 // In a narrow window the tabs of the projects have no room: then all of them stand in one field, instead of being cut.
@@ -85,37 +85,10 @@ function fitTop() {
   nav.replaceWith(el("select", { "aria-label": "Projeto", onchange: e => { project = e.target.value; shown = ""; view = ""; draw(); $("#home").scrollTop = 0; } }, ...[...nav.children].map((b, i) => { const n = b.querySelector(".count")?.textContent, name = b.firstChild.textContent; return el("option", { value: i ? name : "", selected: b.hasAttribute("aria-current") }, n ? `${name} (${n})` : name); })));
 }
 
-// What arrived, the newest first, and the sound. The words of the agent are read when this opens; a delivery, when it is looked at.
-let lit = new Set();
-function news() {
-  const id = x => `${x.key} ${x.n}`, box = $("#news"), top = box.querySelector("ol")?.scrollTop || 0, d = x => all.find(d => x.id && d.project === x.project && d.id === x.id);
-  const row = x => { const on = x.unread || lit.has(id(x)), inside = [el("div", { className: "from" }, on ? el("b", {}, "Novo, ") : null, `${{ words: "recado de ", main: "página principal de " }[x.kind] || ""}${x.project}, ${when(x.at)}${x.kind !== "words" && x.n > 1 ? `, versão ${x.n}` : ""}`), x.title ? el("strong", {}, x.title) : null, x.text ? el("p", {}, x.text) : null];
-    return el("li", {}, d(x) ? el("button", { onclick: () => { box.hidePopover(); goTo(`${x.project}/${x.id}`); } }, ...inside) : el("div", {}, ...inside)); };
-  const check = (key, name) => { const i = el("input", { type: "checkbox", checked: home.bell[key], onchange: () => app.prefs({ [key]: i.checked }) }); return el("label", {}, i, name); };
-  fill(box, home.notices.length ? el("ol", {}, ...home.notices.map(row)) : el("p", { className: "hint" }, "Nada chegou ainda. O que o agente entregar, ou o recado que ele mandar, aparece aqui."),
-    el("div", { className: "how" }, check("sound", "Tocar um som quando chegar algo"), check("boot", `Abrir junto com o ${navigator.platform.startsWith("Win") ? "Windows" : "computador"}`), el("button", { className: "bare", onclick: () => app.trySound() }, "Ouvir o som"),
-      el("p", {}, "Fechar a janela não desliga o Lume. Para desligar, clique com o botão direito no ícone ao lado do relógio e escolha Sair.")));
-  if (box.querySelector("ol")) box.querySelector("ol").scrollTop = top;
-}
-$("#news").addEventListener("beforetoggle", e => { if (e.newState !== "open") return; lit = new Set(home.notices.filter(x => x.unread && x.kind === "words").map(x => `${x.key} ${x.n}`)); news(); if (lit.size) app.readNotices(); });
-
-// The newer version. Its box is made once and only its words change, so a step that ends takes no button from under the hand. wants: the person said
-// yes while the file was still coming, so it goes in as soon as it is here, unless they closed the box.
-let newer = null, wants = false; const WIN = navigator.platform.startsWith("Win"), up = { title: el("h2", { id: "update-title" }), says: el("p", { role: "status" }), bar: el("progress", { max: 100, "aria-label": "Quanto já baixou" }), news: el("ul", { "aria-label": "O que mudou" }),
-  auto: el("input", { type: "checkbox", onchange: () => app.prefs({ update: up.auto.checked }) }), page: el("button", { className: "bare", onclick: () => app.release() }, "Ver no GitHub"), later: el("button", { onclick: () => $("#update").close() }), act: el("button", { className: "act", onclick: () => { wants = !!newer.version && newer.step !== "ready"; app.update("go"); update(newer); } }) };
-$("#update").append(up.title, up.says, up.bar, up.news, el("label", {}, up.auto, WIN ? "Atualizar sozinho: baixa a versão nova e a instala quando você sai do Lume" : "Baixar a versão nova sozinho. Para instalar, o Ubuntu pede a sua senha"), el("div", { className: "row" }, up.page, up.later, up.act));
-$("#update").addEventListener("close", () => { wants = false; });
-function update(s) {
-  const other = s?.version !== newer?.version || !s !== !newer; newer = s; if (!s) return; if (other && !at) rail(); const { step, version, have } = s, how = `Você usa a ${have}. ${WIN ? "O Lume fecha, atualiza e abre de novo sozinho." : "O Ubuntu pede a sua senha, e o Lume fecha e abre de novo sozinho."} As entregas e os comentários ficam.`;
-  if (step === "wrong") wants = false; if (step === "ready" && wants) { wants = false; app.update("go"); }
-  up.title.textContent = version ? `Lume ${version}` : "Atualização"; up.says.textContent = { none: `A ${have}, que você usa, é a versão mais nova.`, looking: "Procurando uma versão nova…", there: how, fetching: "Baixando a versão nova…", ready: how, installing: WIN ? "Fechando para atualizar…" : "Digite a sua senha na janela do Ubuntu. O Lume fecha e abre de novo sozinho.", wrong: s.why }[step];
-  up.bar.hidden = step !== "fetching"; up.bar.value = s.percent || 0; fill(up.news, ...(s.news || []).map(t => el("li", {}, t))); up.news.hidden = !s.news?.length; up.auto.checked = s.auto; up.page.hidden = !version && step !== "wrong";
-  const busy = wants || step === "installing"; up.act.hidden = ["none", "looking"].includes(step); up.act.disabled = busy; up.act.textContent = step === "wrong" ? "Tentar de novo" : busy ? "Atualizando…" : "Atualizar agora"; up.later.disabled = step === "installing"; $("#update").closedBy = step === "installing" ? "none" : "closerequest"; /* the app is about to end: nothing is begun that would be lost */ up.later.textContent = version && !busy && step !== "wrong" ? "Depois" : "Fechar";
-}
-
 // Where a notice leads: the page, open; the main page of its project; or, for words alone, the list of notices.
 async function goTo(key) {
-  await load(); if (key.endsWith("#")) { if (at) await leave(); $("#news").showPopover(); return; }
+  settingsShut(); await load(); if (key.endsWith("#")) { $("#news").showPopover(); return; }
+  const page = nows().find(d => keyOf(d) === key); if (page) { if (at) await leave(); project = scope() === page.project ? project : page.project; view = "now"; draw(); $("#home").scrollTop = 0; return; }
   const d = all.find(d => keyOf(d) === key); if (!d) return; if (project && project !== d.project) project = d.project;
   if (d.open) { if (!d.main) view = "pages"; await enter(d, d.n); return; }
   if (at) await leave(); if (d.main) { project = scope() === d.project ? project : d.project; view = "main"; } else { view = "pages"; shown = d.id && key; } draw(); $("#home").scrollTop = 0;
@@ -161,35 +134,44 @@ function piece(d) {
 }
 
 // A project may have a main page beside its deliveries. It is what one sees first, unless a delivery is waiting.
-const scope = () => project || (new Set(all.map(d => d.project)).size === 1 ? all[0].project : ""), mainNow = () => (scope() ? all.find(d => d.main && d.project === scope()) : null);
+const nows = () => home.nows || [], projects = () => [...new Set([...all, ...nows()].map(d => d.project))].sort();
+const scope = () => project || (projects().length === 1 ? projects()[0] : ""), nowNow = () => (scope() ? nows().find(d => d.project === scope()) : null), mainNow = () => (scope() ? all.find(d => d.main && d.project === scope()) : null);
 // A question is answered when the last answer under its id was given to the same words: another version may ask something else under it.
 const lastTo = (d, id) => (said[d.project] || []).find(l => l.kind === "choice" && l.delivery === d.id && l.key === id), plain = t => String(t ?? "").replace(/\s+/g, " ").trim();
 const answerTo = (d, q) => { const l = lastTo(d, q.id); return l && plain(l.question) === plain(q.title) && (!l.value || q.options.some(o => o.id === l.value.pick && plain(o.name) === plain(l.value.name))) ? l : undefined; }, waiting = d => (d.isNew ? 1 : Object.keys(d.marks).length) + d.questions.filter(q => !answerTo(d, q)).length;
-function sight() { const pages = all.filter(d => !d.main && (!scope() || d.project === scope())); if (!mainNow()) return "pages"; if (!pages.length) return "main"; return view ||= pages.some(calls) ? "pages" : "main"; }
+function sight() { const pages = all.filter(d => !d.main && (!scope() || d.project === scope())); const l = [nowNow() && "now", mainNow() && "main", pages.length && "pages"].filter(Boolean); if (l.length < 2) return l[0] || "pages"; return l.includes(view) ? view : view = pages.some(calls) ? "pages" : l[0]; }
 
 // What waits in the main pages is counted beside "Todos", and is not in this list: here is the way to it.
 const several = (n, one, more) => (n ? `${n} ${n === 1 ? one : more}` : "");
+const dot = d => (d.later ? el("span", { className: "dot", role: "img", "aria-label": "mudou", title: "Mudou desde a última vez que você olhou" }) : null);
+const agora = nowView({ el, fill, when, book: d => app.book(ref(d)), seen: d => app.saw(ref(d), null), there: () => !at && sight() === "now" && !document.hidden && document.hasFocus(),
+  picture: (d, f) => { const i = el("img", { src: `file/${keyOf(d)}/${d.n}/${f.split("/").map(encodeURIComponent).join("/")}`, alt: "" }); return el("button", { className: "zoom", "aria-label": "Ampliar a imagem", onclick: () => enlarge(i.src, "") }, i); },
+  paint(d, page) { const f = page.cover || page.parts.flatMap(p => p.items).find(i => i.picture)?.picture; if (page.color) paint(paintOf(solid(page.color))); else if (f && !/\.svg$/i.test(f)) paintWith(`file/${keyOf(d)}/${d.n}/${f.split("/").map(encodeURIComponent).join("/")}`, () => sight() === "now" && nowNow()?.project === d.project); else paint({ h: ownHue(d), c: .05 }); } });
+const solid = color => { const c = document.createElement("canvas"), g = c.getContext("2d"); c.width = c.height = 1; g.fillStyle = color; g.fillRect(0, 0, 1, 1); return c; };
+const nowRows = () => (scope() || !nows().length ? null : el("div", { className: "nows" }, ...nows().map(d => el("button", { onclick: () => goTo(keyOf(d)) }, el("span", { className: "from" }, `Agora em ${d.project}, ${when(d.at)}`), el("strong", {}, d.title), dot(d)))));
 function mains() {
   const l = scope() ? [] : all.filter(d => d.main && waiting(d)); if (!l.length) return null;
   return el("div", { className: "mains" }, ...l.map(d => { const q = d.questions.filter(q => !answerTo(d, q)).length; return el("button", { onclick: () => goTo(keyOf(d)) }, `${d.project}: ${[several(q, "pergunta", "perguntas"), several(waiting(d) - q, "novidade", "novidades")].filter(Boolean).join(" e ")} na página principal`); }));
 }
 let order = [];
 function draw() {
-  rail(); if (home.folder && sight() === "main") { order = []; drawMain(mainNow()); return; } leaveMain();
+  rail(); const side = home.folder ? sight() : ""; if (side !== "now") agora.leave(); if (side !== "main") leaveMain();
+  if (side === "now") { order = []; agora.draw(nowNow()); return; } if (side === "main") { order = []; drawMain(mainNow()); return; }
   const mine = all.filter(d => !d.main && (!project || d.project === project)), fresh = mine.filter(d => d.isNew).sort((a, b) => b.weight - a.weight || b.at.localeCompare(a.at)), owed = mine.filter(owes), old = mine.filter(d => !calls(d)), wall = $("#home");
   if (!home.folder) { fill(wall, welcome()); letterAll(); paintFor(null); return; }
-  if (!mine.length) { fill(wall, el("div", { className: "empty" }, sign("Nada foi entregue ainda"), el("p", {}, "No alto da janela, em “Pasta e agente”, copie as instruções do agente e cole no CLAUDE.md do seu projeto. A partir daí, o que o agente entregar aparece aqui sozinho. O comando que ele usa:"), el("code", {}, 'lume deliver pasta-da-pagina --title "O que é"'))); letterAll(); paintFor(null); return; }
-  order = [...fresh, ...owed, ...old]; const d = order.find(x => keyOf(x) === shown) || order[0], several = order.length > 1; shown = keyOf(d);
+  if (!mine.length) { fill(wall, el("div", { className: "empty" }, sign("Nada foi entregue ainda"), el("p", {}, "No alto da janela, abra as Configurações, copie em “Agente” as instruções do agente e cole no CLAUDE.md do seu projeto. A partir daí, o que o agente entregar aparece aqui sozinho. O comando que ele usa:"), el("code", {}, 'lume deliver pasta-da-pagina --title "O que é"'))); letterAll(); paintFor(null); return; }
+  const seen = seenShelf(project, old, scope()), walk = () => { order = [...fresh, ...owed, ...seen.sight()]; }, every = [...fresh, ...owed, ...old]; walk();
+  const d = every.find(x => keyOf(x) === shown) || order[0], several = every.length > 1, back = holdFocus(wall); shown = keyOf(d); // the one in the window may be a folded one
   const shelf = (name, list, className, ...more) => (list.length && several ? el("section", { className: "shelf" }, el("header", {}, el("h2", {}, name), ...more), el("div", { className }, ...list.map(piece))) : null);
-  fill(wall, el("section", { className: several ? "show" : "show alone" }, ...hero(d)), mains(),
-    shelf("Desde a última vez que você olhou", fresh, "wall fresh", el("button", { className: "bare", onclick: () => app.seenAll(fresh.map(({ project, id, n }) => ({ project, id, n }))) }, "Marcar tudo como visto")), shelf("Esperando a sua resposta", owed, "wall"), shelf(fresh.length || owed.length ? "Já vistas" : "Todas já vistas", old, "wall"));
-  letterAll(); paintFor(d);
+  fill(wall, el("section", { className: several ? "show" : "show alone" }, ...hero(d)), nowRows(), mains(),
+    shelf("Desde a última vez que você olhou", fresh, "wall fresh", el("button", { className: "bare", onclick: () => app.seenAll(fresh.map(({ project, id, n }) => ({ project, id, n }))) }, "Marcar tudo como visto")), shelf("Esperando a sua resposta", owed, "wall"), several ? seen.draw({ el, card: piece, wall: "wall", title: fresh.length || owed.length ? "Já vistas" : "Todas já vistas", moved: walk }) : null);
+  letterAll(); paintFor(d); back();
 }
 addEventListener("keydown", e => {
-  if (at || !home.folder || e.target.matches?.("textarea, select, input") || e.ctrlKey || e.altKey || e.metaKey || document.querySelector("#menu:popover-open, #news:popover-open, dialog[open]")) return; const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!step) return;
-  if (sight() === "main") { stepChapter(step); return; } const next = order[order.findIndex(d => keyOf(d) === shown) + step]; if (!next) return; e.preventDefault(); document.querySelector(`.piece[data-key="${keyOf(next)}"] .pic`)?.focus({ focusVisible: true, preventScroll: true }); put(next);
+  if (at || !home.folder || e.target.matches?.("textarea, select, input") || e.ctrlKey || e.altKey || e.metaKey || document.querySelector("#news:popover-open, dialog[open]")) return; const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!step) return;
+  if (sight() === "now") return; if (sight() === "main") { stepChapter(step); return; } const here = order.findIndex(d => keyOf(d) === shown), next = order[(here < 0 ? order.length : here) + step]; /* a folded one in the window stands after the last */ if (!next) return; e.preventDefault(); document.querySelector(`.piece[data-key="${keyOf(next)}"] .pic`)?.focus({ focusVisible: true, preventScroll: true }); put(next);
 });
-document.fonts.load("800 40px Archivo").then(letterAll); let wideness = 0; addEventListener("resize", () => { cancelAnimationFrame(wideness); wideness = requestAnimationFrame(() => { letterAll(); if (at) fitBar(); else if (!$("#menu:popover-open")) rail(); }); });
+document.fonts.load("800 40px Archivo").then(letterAll); let wideness = 0; addEventListener("resize", () => { cancelAnimationFrame(wideness); wideness = requestAnimationFrame(() => { letterAll(); if (at) fitBar(); else rail(); }); });
 
 // One press at a time: a second one that comes while the first is on its way does nothing.
 const once = f => { let going = false; return async (...a) => { if (going) return; going = true; try { return await f(...a); } finally { going = false; } }; };
@@ -221,10 +203,10 @@ function bar() {
   const d = current(); if (!d) return;
   const last = d.versions.at(-1).n;
   fill($("#bar"), el("button", { className: "bare home", onclick: leave }, icon("left"), el("span", {}, sight() === "main" ? "Principal" : "Todas as entregas")),
-    el("h2", { title: d.main ? d.title : d.text }, at.name || d.versions.find(v => v.n === at.n)?.title || d.title), farSign(),
+    el("h2", { title: d.main ? d.title : d.text }, at.name || d.versions.find(v => v.n === at.n)?.title || d.title),
     last > known && !d.main ? el("button", { className: "came", title: "Abrir. A página que você está lendo só muda quando você clicar", onclick: () => enter(d, last) }, `Chegou a versão ${last}`) : null,
     d.versions.length > 1 && !d.main ? el("select", { "aria-label": "Versão", onchange: e => enter(d, +e.target.value) }, ...[...d.versions].reverse().map(v => el("option", { value: v.n, selected: v.n === at.n }, `Versão ${v.n}${v.n === last ? " (atual)" : ""}, ${when(v.at)}`))) : null,
-    page.back ? tool("back", "Voltar à página anterior", () => app.back()) : null, tool("again", "Recarregar a página", () => { $("#stage").replaceChildren(); place(); app.again(); }), tool("folder", "Abrir a pasta desta versão", () => app.show(at)),
+    page.back ? tool("back", "Voltar à página anterior", () => app.back()) : null, tool("again", "Recarregar a página", () => { $("#stage").replaceChildren(); place(); app.again(); }), tool("folder", "Abrir a pasta desta versão", () => app.show(at)), farSign(), newsButton(),
     d.run && at.n === last ? el("button", { className: "act", title: d.run, onclick: () => run(d) }, "Executar") : null, at.n === last && owes(d) ? done(d, leave) : null, ...(d.main ? [] : (d.older || []).filter(x => x.n !== at.n)).map(x => el("button", { className: "older", title: `${left(x)}. Abrir`, onclick: () => enter(d, x.n) }, left(x))),
     el("button", { "aria-pressed": String(!wide), onclick: () => { wide = !wide; $("#room").classList.toggle("wide", wide); bar(); } }, wide ? "Mostrar comentários" : "Esconder comentários")); fitBar();
 }
@@ -269,7 +251,7 @@ $("#talk").addEventListener("scroll", inSight, { capture: true, passive: true })
 const place = () => { if (at) { const { x, y, width, height } = $("#stage").getBoundingClientRect(); const s = document.documentElement.style; app.place({ x, y, width, height, round: !wide, h: +s.getPropertyValue("--h") || 0, c: +s.getPropertyValue("--c") || 0 }); } };
 new ResizeObserver(place).observe($("#stage"));
 // Only what changed is drawn again, so a delivery that arrives does not take the words you are writing.
-let last = ""; const take = s => { const was = new Set(all.filter(d => d.isNew).map(d => keyOf(d) + d.n)); last = JSON.stringify(s) + JSON.stringify(at); all = s.list; said = s.said; home = s; if ($("#news").matches(":popover-open")) news(); for (const [k] of books) if (!all.some(d => d.main && k.startsWith(`${keyOf(d)}/`))) books.delete(k); if (project && !all.some(d => d.project === project)) project = ""; if (!document.hasFocus() && all.some(d => d.isNew && !was.has(keyOf(d) + d.n))) shown = ""; };
+let last = ""; const take = s => { const was = new Set(all.filter(d => d.isNew).map(d => keyOf(d) + d.n)); last = JSON.stringify(s) + JSON.stringify(at); all = s.list; said = s.said; home = s; newsTake(); settingsSync(); for (const [k] of books) if (!all.some(d => d.main && k.startsWith(`${keyOf(d)}/`))) books.delete(k); if (project && !projects().includes(project)) project = ""; if (!document.hasFocus() && all.some(d => d.isNew && !was.has(keyOf(d) + d.n))) shown = ""; };
 let kept = null; // the folder whose words are in the hand
 async function load() { const s = await app.all(); if (!s.folder) kept = null; else if (s.folder !== kept) { const h = await app.halves(); kept = s.folder; fill($("#talk")); for (const m of [drafts, picks, remarks]) m.read(h[m.kind]); } if (JSON.stringify(s) + JSON.stringify(at) === last) return; take(s); if (at && !home.folder) { leave(); return; } if (at) { bar(); const f = document.activeElement?.matches?.("#talk textarea"); talk(); if (f) { const back = () => $("#talk textarea")?.focus(); if (document.hasFocus()) back(); else addEventListener("focus", back, { once: true }); } } else draw(); } // taken while the person writes elsewhere, the keyboard would cut an accent from its letter
 app.on("changed", load); app.on("update", update); app.update().then(update); app.on("named", ({ place, names }) => { if (!at || place !== `${at.project}/${at.id}/${at.n}`) return; for (const x of names) called.set(`${place}/${x.key}`, x); talk(); }); app.on("sound", () => { new Audio("sound.wav").play().catch(e => console.error("no sound:", e.message)); });
