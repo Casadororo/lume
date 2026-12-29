@@ -160,15 +160,16 @@ function draw() {
   const mine = all.filter(d => !d.main && (!project || d.project === project)), fresh = mine.filter(d => d.isNew).sort((a, b) => b.weight - a.weight || b.at.localeCompare(a.at)), owed = mine.filter(owes), old = mine.filter(d => !calls(d)), wall = $("#home");
   if (!home.folder) { fill(wall, welcome()); letterAll(); paintFor(null); return; }
   if (!mine.length) { fill(wall, el("div", { className: "empty" }, sign("Nada foi entregue ainda"), el("p", {}, "No alto da janela, abra as Configurações, copie em “Agente” as instruções do agente e cole no CLAUDE.md do seu projeto. A partir daí, o que o agente entregar aparece aqui sozinho. O comando que ele usa:"), el("code", {}, 'lume deliver pasta-da-pagina --title "O que é"'))); letterAll(); paintFor(null); return; }
-  order = [...fresh, ...owed, ...old]; const d = order.find(x => keyOf(x) === shown) || order[0], several = order.length > 1; shown = keyOf(d);
+  const seen = seenShelf(project, old, scope()), walk = () => { order = [...fresh, ...owed, ...seen.sight()]; }, every = [...fresh, ...owed, ...old]; walk();
+  const d = every.find(x => keyOf(x) === shown) || order[0], several = every.length > 1, back = holdFocus(wall); shown = keyOf(d); // the one in the window may be a folded one
   const shelf = (name, list, className, ...more) => (list.length && several ? el("section", { className: "shelf" }, el("header", {}, el("h2", {}, name), ...more), el("div", { className }, ...list.map(piece))) : null);
   fill(wall, el("section", { className: several ? "show" : "show alone" }, ...hero(d)), nowRows(), mains(),
-    shelf("Desde a última vez que você olhou", fresh, "wall fresh", el("button", { className: "bare", onclick: () => app.seenAll(fresh.map(({ project, id, n }) => ({ project, id, n }))) }, "Marcar tudo como visto")), shelf("Esperando a sua resposta", owed, "wall"), shelf(fresh.length || owed.length ? "Já vistas" : "Todas já vistas", old, "wall"));
-  letterAll(); paintFor(d);
+    shelf("Desde a última vez que você olhou", fresh, "wall fresh", el("button", { className: "bare", onclick: () => app.seenAll(fresh.map(({ project, id, n }) => ({ project, id, n }))) }, "Marcar tudo como visto")), shelf("Esperando a sua resposta", owed, "wall"), several ? seen.draw({ el, card: piece, wall: "wall", title: fresh.length || owed.length ? "Já vistas" : "Todas já vistas", moved: walk }) : null);
+  letterAll(); paintFor(d); back();
 }
 addEventListener("keydown", e => {
   if (at || !home.folder || e.target.matches?.("textarea, select, input") || e.ctrlKey || e.altKey || e.metaKey || document.querySelector("#news:popover-open, dialog[open]")) return; const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!step) return;
-  if (sight() === "now") return; if (sight() === "main") { stepChapter(step); return; } const next = order[order.findIndex(d => keyOf(d) === shown) + step]; if (!next) return; e.preventDefault(); document.querySelector(`.piece[data-key="${keyOf(next)}"] .pic`)?.focus({ focusVisible: true, preventScroll: true }); put(next);
+  if (sight() === "now") return; if (sight() === "main") { stepChapter(step); return; } const here = order.findIndex(d => keyOf(d) === shown), next = order[(here < 0 ? order.length : here) + step]; /* a folded one in the window stands after the last */ if (!next) return; e.preventDefault(); document.querySelector(`.piece[data-key="${keyOf(next)}"] .pic`)?.focus({ focusVisible: true, preventScroll: true }); put(next);
 });
 document.fonts.load("800 40px Archivo").then(letterAll); let wideness = 0; addEventListener("resize", () => { cancelAnimationFrame(wideness); wideness = requestAnimationFrame(() => { letterAll(); if (at) fitBar(); else rail(); }); });
 

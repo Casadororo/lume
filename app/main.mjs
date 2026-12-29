@@ -55,7 +55,7 @@ function delivered(request) {
   let p = pathOf(url); if (!p || p.endsWith("/")) p += "index.html";
   const f = store.file(d.project, d.id, d.n, p); return f ? send(f, type(p), request, { "cache-control": "no-cache" }) : none();
 }
-const SHELL = new Set(["index.html", "shell.js", "shell.css", "main-view.js", "main-view.css", "now.js", "now.css", "far.js", "far.css", "connect.js", "connect.css", "news.js", "news.css", "settings.js", "settings.css", "archivo.woff2", "strip.html", "strip.js", "strip.css", "note.html", "note.js", "sound.wav"]);
+const SHELL = new Set(["index.html", "shell.js", "shell.css", "main-view.js", "main-view.css", "now.js", "now.css", "seen.js", "seen.css", "far.js", "far.css", "connect.js", "connect.css", "news.js", "news.css", "settings.js", "settings.css", "archivo.woff2", "strip.html", "strip.js", "strip.css", "note.html", "note.js", "sound.wav"]);
 function own(request) {
   const url = new URL(request.url), p = pathOf(url), [kind, name, ext, n, ...rest] = p.split("/");
   if (SHELL.has(p)) return send(path.join(here, p), type(p), request, { "cache-control": "no-store" });

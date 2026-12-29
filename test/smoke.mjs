@@ -125,8 +125,10 @@ async function noticing() {
   await js("app.seenAll(all.map(({ project, id, n }) => ({ project, id, n })))"); await js("app.readNotices()"); await until(() => count === 0, "all read");
   await js("for (const x of document.querySelectorAll('dialog[open]')) x.close()"); await js("cardTime = 600"); rings.length = 0;
   // what arrives with the window in sight shows a card, which takes no focus and leaves by itself
+  // with the keyboard on a card of the shelf, which the arrival builds anew: it is told by its page and its button, and has to be the same after
+  const held = () => js("[document.activeElement.tagName, document.activeElement.getAttribute('aria-label'), document.activeElement.closest('[data-key]')?.dataset.key].join()"); await js("view = 'pages'; draw(); document.querySelector('.piece .pic').focus()"); const had = await held(); assert.match(had, /^BUTTON,.+,p\//);
   s.deliver({ project: "q", title: "Fifth", from: d }); await until(() => js("document.querySelector('#cards .arrived strong')?.textContent === 'Fifth'"), "the card");
-  assert.equal(await js("document.activeElement === document.body"), true, "the card takes no focus"); assert.deepEqual(rings.map(r => r.keys), [["q/fifth"]]); await until(async () => !await q("#cards .arrived"), "and it leaves");
+  assert.equal(await held(), had, "the card takes no focus, and the keyboard stays where it was"); await js("document.activeElement.blur()"); assert.deepEqual(rings.map(r => r.keys), [["q/fifth"]]); await until(async () => !await q("#cards .arrived"), "and it leaves");
   // the panel opens on what is not read, by day, and what arrives while it is open moves neither the focus nor shows a card
   assert.equal(await bell(), "Avisos, 1 não lido"); await panel(); await until(async () => await sides() === "Não lidos1*,Todos", "the two sides");
   assert.equal(await js("document.querySelector('#news h3').textContent"), "Hoje"); await until(() => js("document.activeElement.classList.contains('go')"), "the keyboard on the first row");
@@ -290,6 +292,17 @@ async function settings(win, js, view) {
   await until(async () => /2 escolhas por salvar, falta 1 resposta$/.test(await waitsFor()), "it waits for an answer"); await js2("document.querySelector('.piece[data-key=\"p/third\"] .done').click()"); await until(async () => await third("x.passed && !owes(x)") && !await waitsFor(), "marked as seen, it leaves them");
   await js2("app.pass({ project: 'p', id: 'third', n: 1 }, false)"); await until(waitsFor, "and it can come back"); await js2("goTo('p/third')"); await until(() => js2("!!document.querySelector('#bar .done')"), "the same button beside the page"); await js2("document.querySelector('#bar .done').click()"); await until(async () => await js2("!at") && !await waitsFor(), "it closes the page too");
   s.say("p", { kind: "answer", delivery: "third", version: 1, key: "cut", value: "thin" }); await until(() => third("x.lacks === 0"), "it was answered");
+  // the old ones are folded: not built until they are opened, the arrows walk only what is in sight, and a drawing anew keeps what was opened and the keyboard
+  // two that ask nothing, and one as old whose question has no answer: that one waits for the person, and is never folded
+  const still = path.join(root, "still"); fs.mkdirSync(still); fs.writeFileSync(path.join(still, "index.html"), "<!doctype html><p>still"); for (const [id, days, from] of [["aged", 40, still], ["older", 80, still], ["asks", 90, d]]) s.deliver({ project: "p", id, title: id, from, quiet: true, now: new Date(Date.now() - days * 864e5) });
+  await until(() => js2("all.filter(d => ['aged', 'older', 'asks'].includes(d.id)).length === 3"), "three old ones"); await js2("view = 'pages'; app.seenAll(all.filter(d => !d.main).map(({ project, id, n }) => ({ project, id, n })))"); await until(() => js2("document.querySelector('.shelf .fold .many')?.textContent === '2'"), "they are folded"); assert.equal(await js2("document.querySelector('.piece[data-key=\"p/asks\"]').closest('.shelf').querySelector('h2').textContent"), "Esperando a sua resposta", "what waits for an answer is in sight however old");
+  const built = () => js2("document.querySelectorAll('.piece[data-key=\"p/aged\"], .piece[data-key=\"p/older\"]').length"), walk = () => js2("for (let i = 0; i < 9; i++) dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' })); shown"); assert.equal(await built(), 0);
+  assert.equal(await walk(), "p/third", "the arrows stop before the fold");
+  await js2("(f => { f.focus(); f.click(); })(document.querySelector('.fold'))"); assert.equal(await built(), 2); assert.equal(await walk(), "p/older", "and walk into it once it is open");
+  // drawn anew, the card, and then the fold, keep the keyboard
+  await js2("draw()"); assert.equal(await js2("document.activeElement.closest('.piece')?.dataset.key"), "p/older"); await js2("document.querySelector('.fold').focus(); draw()"); assert.deepEqual(await js2("[document.querySelector('.fold').getAttribute('aria-expanded'), document.activeElement === document.querySelector('.fold')]"), ["true", true]);
+  await js2("document.querySelector('.fold').click()"); assert.equal(await built(), 0); assert.equal(await js2("document.querySelector('.show .glass').getAttribute('aria-label')"), "Abrir older", "the one in the window goes on showing"); await js2("dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))"); assert.equal(await js2("shown"), "p/third");
+  for (const id of ["aged", "older", "asks"]) sweep(path.join(s.root, "p", id)); await until(() => js2("!all.some(d => ['aged', 'older', 'asks'].includes(d.id)) && !document.querySelector('.fold')"), "they are gone");
   await farAway(w2, js2);
   await noticing();
   // Linux says no error for a folder that goes away, so the app has to look (on Windows it is an error of the watcher)

@@ -5,6 +5,10 @@ abrir. A conversa continua no chat do Claude Code, e o app não precisa estar ab
 você tenha escolhido **Sair**.
 
 - **Desde a última vez que você olhou:** o que é novo ou mudou vem primeiro, grande, e a parede toma a cor dele. As setas ← e → passam para o próximo.
+- **Já vistas:** o que você já viu fica embaixo, separado pelo dia em que chegou a última versão: **Hoje**, **Ontem** e **Últimos 3 dias**.
+  O que é mais antigo fica dobrado numa linha, **Mais antigas**, com a conta; ao abrir, vem separado em **Esta semana** e depois por mês.
+  Se não há nada dos últimos dias, a parte mais nova das antigas já fica aberta. O que é novo ou espera resposta nunca é dobrado, e as
+  setas passam só pelo que está à vista. No celular é igual.
 - **Três visões de cada projeto:** em **Páginas**, as entregas avulsas, para olhar uma vez. Em **Agora**, o resumo de em que ponto o
   produto está: o que está sendo feito, o que a próxima versão já tem e o que vem depois. Ela é só para ler, muda várias vezes por dia sem
   som nem número, e um ponto ao lado do nome diz que mudou desde que você olhou. A hora, no alto dela, abre como ela estava antes. Em
