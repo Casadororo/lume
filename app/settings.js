@@ -66,7 +66,7 @@ function setNotices() {
     clearTimeout(setClock); if (bell.pause > Date.now()) setClock = setTimeout(settingsSync, Math.min(bell.pause - Date.now() + 200, 2 ** 31 - 1)); // the pause ends while this is in sight
     title.hidden = list.hidden = !home.folder;
     if (now !== drawn) { drawn = now; rows.clear(); fill(list, ...(names.length ? names.map(line) : [el("p", { className: "set-none" }, "Cada projeto aparece aqui quando entregar a primeira página.")])); }
-    for (const [p, { row, on }] of rows) { on.checked = !bell.muted.includes(p); row.says(on.checked ? "Faz som quando chega algo." : "Sem som. O que chega continua na lista."); }
+    for (const [p, { row, on }] of rows) { on.checked = !bell.muted.includes(p); row.says(on.checked ? "Faz som quando chega algo." : "Sem som nem cartão. O que chega continua na lista."); }
   } };
 }
 
