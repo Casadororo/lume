@@ -162,11 +162,11 @@ const farLight = () => $(at ? "#bar .light" : "#top .light"), farLightBack = () 
 async function farStill() {
   if (!at) return;
   // the panel of the notices takes room beside the page: it goes first, so that the picture is of the page at its whole width
-  if ($("#room").classList.contains("noticing")) { if ($("#news").matches(":popover-open")) $("#news").hidePopover(); $("#room").classList.remove("noticing"); place(); }
-  const shoot = async () => { const l = (await app.picture()).map(({ src, x, y, width, height }) => { const i = el("img", { className: "far-still", src, alt: "" }); Object.assign(i.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` }); return i; }); await Promise.all(l.map(i => i.decode().catch(() => {}))); return l; };
-  // a view that has just changed its size may still give the picture of before: it is asked again until it has painted, for a second at most
-  let l = await shoot(); for (let k = 0; k < 20 && l.some(i => Math.abs(i.naturalWidth / parseFloat(i.style.width) - devicePixelRatio) > .02); k++) { await new Promise(y => setTimeout(y, 50)); l = await shoot(); }
-  document.body.append(...l); await new Promise(y => requestAnimationFrame(() => requestAnimationFrame(y))); await app.aside(true);
+  if ($("#room").classList.contains("noticing")) { if ($("#news").matches(":popover-open")) $("#news").hidePopover(); $("#room").classList.remove("noticing"); }
+  // the views are put where they belong before their pictures are asked for: what tells the page its place comes with the next frame, which may be late, and the two go in the order they are sent
+  place();
+  const l = (await app.picture()).map(({ src, x, y, width, height }) => { const i = el("img", { className: "far-still", src, alt: "" }); Object.assign(i.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` }); return i; });
+  document.body.append(...l); await Promise.all(l.map(i => i.decode().catch(() => {}))); await new Promise(y => requestAnimationFrame(() => requestAnimationFrame(y))); await app.aside(true);
 }
 // The picture stays a moment, under the view that is back. atOnce: what comes next draws over it anyway.
 async function farUnstill(atOnce) { await app.aside(false); const l = document.querySelectorAll(".far-still"), go = () => l.forEach(i => i.remove()); if (atOnce) go(); else setTimeout(go, 80); }

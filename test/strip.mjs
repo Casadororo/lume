@@ -396,7 +396,7 @@ let code = 1; (async () => { try {
   await step("owner: what comes to the page while the dropdown of the access is open stays aside with it", async () => {
     if (await js("app.far()") === null) return; // no access from afar, so no light
     await open("aside"); await js("farLight().click()"); await until(() => js("farDropped()"), "the dropdown"); await until(() => !pageView().getVisible(), "the page aside");
-    await page('A("k", "yes", "Publish now?", "Yes")'); await until(() => stripView(), "the strip"); await js("app.write('w')"); await until(() => noteView(), "the balloon"); await wait(300);
+    await page('A("w", "other", "What?", "Other")'); await until(() => stripView(), "the strip"); await until(() => js("app.write('w')").then(() => noteView()), "the balloon"); await wait(300);
     assert.deepEqual([stripView().getVisible(), noteView().getVisible()], [false, false], "neither lies over the dropdown");
     await js("farDrop.hidePopover()"); await until(() => pageView().getVisible() && stripView().getVisible() && noteView().getVisible(), "all three are back"); await throw_(); await js("leave()");
   });
