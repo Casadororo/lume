@@ -133,7 +133,8 @@ stay in your folder. Found a hole? See [SECURITY.md](SECURITY.md).
 ## Access from your phone or laptop
 
 **Pasta e agente** > **Acesso de fora** lets your own devices look, comment and answer, through your
-[Tailscale](https://tailscale.com) network. It is off until you turn it on at the PC.
+[Tailscale](https://tailscale.com) network. It is off until you turn it on at the PC. On Ubuntu it needs the keyring of the system,
+which seals the list of your devices; without one it does not turn on.
 
 - **It listens on `127.0.0.1` only.** Tailscale Serve carries it to your devices. Lume runs its two fixed commands itself, only after
   a press in its own window, and puts them back while the access is on, and takes them away when the access is off or over, or when its port is taken. Another program's line is never touched, and Funnel is never used.

@@ -2,7 +2,7 @@
 // "Acesso de fora": the panel where the person turns it on and off, lets a device in and takes it out, and the sign in both bars while it is on.
 // What happens is decided in src/access.mjs and src/connect.mjs; here it is only shown. How a phone is let in stands in connect.js. It uses el, fill, $, note and when of shell.js.
 // What was typed or picked and not sent yet. Each time the panel opens, the last choice is marked while its day is ahead (chosen, in src/connect.mjs), or else "only today", and all three rights.
-let farIs = null, farDrawn = ""; const farNew = { host: null, other: false, again: null, day: "", say: true, phrase: false, sure: "", wrong: "", lines: null }, farForm = { ...farNew };
+const FAR_PC = navigator.platform.startsWith("Win") ? "Windows" : "computador"; let farIs = null, farDrawn = ""; const farNew = { host: null, other: false, again: null, day: "", say: true, phrase: false, sure: "", wrong: "", lines: null }, farForm = { ...farNew };
 
 const farDay = t => new Date(t).toLocaleDateString("pt-BR", { day: "numeric", month: "long" }), farHour = t => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const farDate = t => { const d = new Date(t); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, "0")).join("-"); };
@@ -35,7 +35,7 @@ const farRadio = (group, id, on, name, set, ...more) => el("div", { className: "
 function farDraw() {
   const box = $("#far"), s = farIs, top = box.scrollTop, had = document.activeElement?.closest?.("#far") && document.activeElement.id, caret = had && document.activeElement.selectionStart;
   const trip = s && !s.problem && tripNow(s), head = el("header", {}, el("h2", { id: "far-name" }, trip ? (s.trip.pair ? "Conectar um celular" : "Ligar o acesso") : "Acesso de fora"), trip && s.pairing?.stage !== "done" ? el("button", { className: "bare", id: "trip-back", onclick: () => farDo("leave") }, "Voltar") : null, el("button", { className: "bare", id: "far-close", onclick: () => box.close() }, "Fechar"));
-  if (!s) fill(box, head, el("p", {}, "O Windows não está oferecendo o cofre em que o Lume guarda os aparelhos autorizados. Sem ele o acesso de fora não liga."));
+  if (!s) fill(box, head, el("p", {}, `O ${FAR_PC} não está oferecendo o cofre em que o Lume guarda os aparelhos autorizados. Sem ele o acesso de fora não liga.`));
   else if (s.problem) fill(box, head, farUnsaved(s), farBroken(s)); else if (trip) fill(box, head, ...trip); else fill(box, head, farUnsaved(s), farFunnel(s), farStuck(s), farLoose(s), s.renewed ? el("section", {}, el("p", {}, "O arquivo que avisa quando uma lista antiga volta tinha sumido, e o Lume fez outro: confira se todos os aparelhos autorizados ainda são seus.")) : null, ...(s.on ? farOnNow(s) : farOffNow(s)), s.on || s.devices.length ? farDevices(s) : null, farByHand(s), farLog(s));
   box.scrollTop = top; if (had && !document.getElementById(had)) box.focus({ preventScroll: true }); else if (had) { const e = document.getElementById(had); e?.focus({ preventScroll: true }); if (caret != null && e?.type === "text") e.setSelectionRange(caret, caret); }
 }
@@ -50,7 +50,7 @@ function farOffNow(s) {
       farRadio("far-until", "today", !again, "Só hoje", () => { f.again = false; }, el("p", { className: "hint" }, "Desliga à meia-noite, ou antes, se o Lume fechar ou o PC reiniciar.")),
       farRadio("far-until", "day", again, `Até ${farDay(`${day}T12:00`)}`, () => { f.again = true; }, el("p", { className: "hint" }, again ? "Se o PC reiniciar, o acesso volta a ligar sozinho, sem ninguém no PC para confirmar." : "Mesmo se o PC reiniciar. Você escolhe o dia."),
         again ? el("div", { className: "row" }, el("select", { id: "far-day", "aria-label": "Último dia", onchange: e => { f.again = true; f.day = e.target.value; farDraw(); } }, ...farDays(s)), el("span", { className: "hint" }, "Vale até o fim desse dia.")) : null,
-        again && !s.boot ? el("div", { className: "row" }, el("span", {}, "Hoje o Lume não abre junto com o Windows, então ele não voltaria."), el("button", { id: "far-boot", onclick: async () => { await app.prefs({ boot: true }); await farLoad(true); if (!farIs.boot) note("O Windows não aceitou. Isso só funciona no Lume instalado."); } }, "Abrir junto com o Windows")) : null,
+        again && !s.boot ? el("div", { className: "row" }, el("span", {}, `Hoje o Lume não abre junto com o ${FAR_PC}, então ele não voltaria.`), el("button", { id: "far-boot", onclick: async () => { await app.prefs({ boot: true }); await farLoad(true); if (!farIs.boot) note(`O ${FAR_PC} não aceitou. Isso só funciona no Lume instalado.`); } }, `Abrir junto com o ${FAR_PC}`)) : null,
         again && s.boot ? el("p", { className: "hint" }, "O Lume abre depois que alguém entra na sua conta do Windows. Se o PC parar na tela de senha, o acesso espera por isso.") : null))),
       el("div", {}, el("h3", {}, some ? "Um celular novo pode" : "O celular pode"), farMay()),
       el("div", { className: "row go" }, some ? el("button", { className: "act", id: "far-go", onclick: () => tripBegin(false) }, "Ligar o acesso") : null, el("button", { className: some ? "" : "act", id: "far-connect", onclick: () => tripBegin(true) }, some ? "Conectar outro celular" : "Conectar um celular")))];

@@ -12,7 +12,7 @@ const tripBegin = async pair => {
 };
 
 // ---- the window is in front, or not ----
-const tripFront = () => (document.visibilityState !== "visible" ? "hidden" : document.hasFocus() ? "front" : "behind"), tripBeat = () => { if ($("#far").open) app.farDo("here", tripFront()).catch(() => {}); };
+const tripFront = () => (document.visibilityState !== "visible" ? "hidden" : document.hasFocus() ? "front" : "behind"), tripBeat = () => { if ($("#far").open && farIs) app.farDo("here", tripFront()).catch(() => {}); };
 setInterval(tripBeat, 4000); document.addEventListener("visibilitychange", tripBeat); for (const what of ["focus", "blur"]) addEventListener(what, tripBeat);
 // A device that is ready is told of once, and not again each time the panel opens.
 document.querySelector("#far").addEventListener("close", () => { app.farDo(farIs?.pairing?.stage === "done" ? "unpair" : "leave").catch(() => {}); });

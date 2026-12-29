@@ -1027,10 +1027,10 @@ test("a second file that is gone, empty or torn shuts nobody out, and is written
 
 test("what is on its way to a device stops when it is removed", async t => {
   const size = 48 * 1024 * 1024, kit = await setUp(t, {}, gate => gate.route("GET", "/api/large", { level: "read" }, ctx => ctx.bytes(Buffer.alloc(size), "image/png")));
-  const device = await signedIn(kit), { host, port } = new URL(device.origin), seen = [];
+  const device = await signedIn(kit), { host, port } = new URL(device.origin), seen = []; let reading = false;
   for (let i = 0; i < 5; i++) {
     const socket = net.connect(port, "127.0.0.1"), one = { bytes: 0, shut: false, socket };
-    socket.on("data", part => { one.bytes += part.length; if (one.bytes < 1e6) return; socket.pause(); });
+    socket.on("data", part => { one.bytes += part.length; if (one.bytes >= 1e6 && !reading) socket.pause(); });
     socket.on("error", () => {}); socket.on("close", () => { one.shut = true; });
     socket.write(`GET /api/large HTTP/1.1\r\nHost: ${host}\r\nAuthorization: Bearer ${device.token}\r\n\r\n`); seen.push(one);
   }
@@ -1038,11 +1038,14 @@ test("what is on its way to a device stops when it is removed", async t => {
   const had = seen.map(s => s.bytes);
   kit.gate.remove(device.id);
   await new Promise(resolve => setTimeout(resolve, 200));
+  reading = true;
   for (const s of seen) s.socket.resume();
   await until(() => seen.every(s => s.shut));
   const after = seen.map((s, i) => s.bytes - had[i]);
   t.diagnostic(`after the removal: ${after.join(", ")} bytes`);
-  assert.ok(after.every(n => n < 1024 * 1024), after.join(", "));
+  // Linux still hands over what had reached this side before the cut, up to the 6 MB that a connection holds there; Windows throws it away
+  const most = process.platform === "win32" ? 1024 * 1024 : 8 * 1024 * 1024;
+  assert.ok(after.every(n => n < most), after.join(", "));
 });
 
 test("an answer that nobody reads is cut, and one that is read slowly comes whole", async t => {

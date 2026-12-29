@@ -131,5 +131,5 @@ test("the questions of a page are known, and which of them have no answer", t =>
 
 test("a delivery that was deleted, and another one under its name and number: the new one is told", t => {
   const s = new Store(tmp(t)), from = page(tmp(t), { "index.html": "one" }), give = (title, now) => s.deliver({ project: "p", id: "a", title, from, now }); give("First", new Date(1e12)); assert.equal(s.list()[0].title, "First");
-  fs.rmSync(path.join(s.root, "p", "a"), { recursive: true, force: true }); assert.deepEqual(s.list(), []); assert.equal(s.head("p", "a", 1), null); give("Second", new Date(2e12)); assert.deepEqual([s.list()[0].title, s.list()[0].at], ["Second", new Date(2e12).toISOString()]);
+  sweep(path.join(s.root, "p", "a")); assert.deepEqual(s.list(), []); assert.equal(s.head("p", "a", 1), null); give("Second", new Date(2e12)); assert.deepEqual([s.list()[0].title, s.list()[0].at], ["Second", new Date(2e12).toISOString()]);
 });
