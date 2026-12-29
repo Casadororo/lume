@@ -89,13 +89,20 @@ async function noticing() {
   assert.match(await bell(), /silenciado/); assert.ok(menus.at(-1).includes("Voltar a tocar"));
   await shut(); s.note("p", "Durante a pausa"); await until(() => count === 2, "counted"); await wait(300); assert.deepEqual(rings, []); assert.equal(await q("#cards .arrived"), 0);
   await panel(); await press("#news .hushed button"); await until(() => !chosen().pause, "the pause ends"); await until(() => menus.at(-1).includes("Silenciar por 1 hora"), "the icon says so");
-  // all at once
+  // all at once: what is a page is seen, and one with a question without an answer goes on waiting in its shelf
+  const sixth = "all.find(x => x.id === 'sixth')"; assert.equal(await js(`${sixth}.isNew && ${sixth}.lacks > 0`), true, "new, with a question in it");
   await press("#news .turn .all"); await until(() => count === 0, "all read"); await js("[...document.querySelectorAll('#news .sides button')][0].click()"); await until(() => js("document.querySelector('#news .list').textContent.startsWith('Tudo lido')"), "it says so"); await shut();
+  await js("project = ''; view = 'pages'; draw()");
+  await until(() => js(`owes(${sixth}) && !![...document.querySelectorAll('.shelf')].find(e => e.querySelector('h2').textContent === 'Esperando a sua resposta')?.querySelector('[data-key="q/sixth"]')`), "seen, and still waiting for its answer");
+  // more than three at once: the others are counted, and the count opens the panel
+  await js("cardTime = 60000"); for (const t of ["a", "b", "c", "d"]) s.note("q", `Nota ${t}`); await until(() => js("document.querySelector('#cards .more')?.textContent === 'mais 1 aviso'"), "the fourth is counted"); assert.equal(await q("#cards .arrived"), 3);
+  await press("#cards .more"); await until(() => js("document.querySelector('#news').matches(':popover-open')"), "the panel"); assert.equal(await q("#cards .arrived"), 0); await press("#news .turn .all"); await until(() => count === 0, "all read"); await shut(); await js("cardTime = 600");
   // beside an open page there is no card, and the panel stands beside the page and not under it
   const view = () => win.contentView.children.find(v => v.webContents && v.webContents !== win.webContents && v.getVisible());
   await js("goTo('p/third')"); await until(async () => view() && await js("at?.id === 'third'"), "a page");
   s.note("p", "Com a página aberta"); await until(() => count === 1, "counted"); await wait(300); assert.equal(await q("#cards .arrived"), 0);
   await panel(); await until(async () => { const b = view().getBounds(), left = await js("document.querySelector('#news').getBoundingClientRect().left"); return b.x + b.width <= left; }, "the page gave the panel its room"); await shut();
+  await press("#bar button"); await until(() => js("!at"), "back to the list");
 }
 (async () => { try {
   await app.whenReady();

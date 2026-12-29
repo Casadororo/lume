@@ -95,16 +95,17 @@ function notices() {
     const d = x.id && [...now.list, ...now.nows].find(d => d.project === x.project && d.id === x.id), words = x.kind === "words", id = `${x.key} ${x.n}`, title = x.title || d?.title || "Página";
     const pic = words ? el("span", { className: "pic speech" }, icon("say")) : el("span", { className: "pic" }, d && coverOf(d) ? image(coverOf(d), { now: true }) : blank([...title.trim()][0]?.toUpperCase() || "?", keyOf(x)));
     const from = [x.project, x.kind === "main" ? "página principal" : "", new Date(x.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }), !words && x.n > 1 ? `versão ${x.n}` : ""].filter(Boolean).join(", ");
-    const spoke = words ? el("span", { className: "spoke" }, x.text) : null, whole = el("b", { className: "whole" });
+    const spoke = words ? el("span", { className: "spoke" }, x.text) : null, turnWhole = () => { if (!open.delete(id)) open.add(id); retell(); };
+    const whole = el("button", { className: "whole", hidden: true, "aria-expanded": String(open.has(id)), onclick: turnWhole }), does = words ? el("div", { className: "does" }, whole, d ? el("button", { onclick: () => { s.close(); goTo(d); } }, "Abrir a página") : null) : null;
     const li = el("li", { className: [x.unread ? "unread" : "", words ? "spoken" : "", open.has(id) ? "open" : ""].join(" ").trim() },
       el("button", { className: "notice", onclick: () => {
         if (!words) { if (d) { s.close(); goTo(d); } return; }
-        if (whole.textContent) { if (!open.delete(id)) open.add(id); retell(); }
+        if (!whole.hidden) turnWhole();
       } }, el("span", { className: "point" }), pic, el("span", { className: "told-say" }, x.unread ? el("span", { className: "unseen" }, "Não lido. ") : null,
         words ? [el("span", { className: "unseen" }, `Recado de ${x.project}: `), spoke] : [el("strong", {}, title), x.text ? el("span", { className: "text" }, x.text) : null],
-        el("span", { className: "from" }, el("span", {}, from), whole))),
-      words && d ? el("button", { className: "bare visit", onclick: () => { s.close(); goTo(d); } }, "Abrir a página") : null);
-    return { li, measure: () => { if (words) whole.textContent = open.has(id) ? "Recolher" : spoke.scrollHeight > spoke.clientHeight + 1 ? "Ler tudo" : ""; } };
+        el("span", { className: "from" }, from))), does);
+    const measure = () => { if (!words) return; whole.textContent = open.has(id) ? "Recolher" : spoke.scrollHeight > spoke.clientHeight + 1 ? "Ler tudo" : ""; whole.hidden = !whole.textContent; does.hidden = whole.hidden && !d; };
+    return { li, measure };
   };
   const turn = (v, ...kids) => el("button", { "aria-pressed": String(side === v), onclick: () => { side = v; retell(); } }, ...kids);
   retell = () => {

@@ -196,8 +196,8 @@ img[data-src] { opacity: 0; transition: opacity .25s; } img[data-there] { opacit
 .told strong, .told .text, .told .spoke { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .told strong { font-weight: 550; line-height: 1.28; } .told .unread strong { font-weight: 750; } .told .text { margin-top: 2px; color: var(--soft); font-size: .92rem; line-height: 1.38; }
 .told .spoke { line-height: 1.38; } .told .unread .spoke { font-weight: 650; } .told .open .spoke { display: block; white-space: pre-wrap; font-weight: 500; }
-.told .from { display: flex; flex-wrap: wrap; column-gap: 10px; margin-top: 3px; font-size: .84rem; font-variant-numeric: tabular-nums; } .told .whole { text-decoration: underline; text-underline-offset: 3px; font-weight: 650; }
-.told .visit { min-height: 36px; margin: -6px 0 2px 112px; padding: 2px 10px; color: var(--ink); font-size: .88rem; }
+.told .from { display: block; margin-top: 3px; font-size: .84rem; font-variant-numeric: tabular-nums; }
+.told .does { display: flex; gap: 22px; margin: -10px 0 2px 122px; } .told .does button { min-height: 36px; padding: 2px 0; border: 0; border-radius: 4px; background: none; color: var(--ink); font-size: .88rem; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
 .told .none { display: grid; justify-items: center; gap: 6px; padding: 44px 24px 34px; text-align: center; } .told .none h3 { padding: 0; color: var(--ink); font-size: 1.1rem; }
 #note { position: fixed; pointer-events: none; left: 50%; bottom: calc(76px + var(--down)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); background: var(--ink); color: var(--wall);
   font-size: min(1rem, 6vw); max-height: calc(100dvh - 76px - var(--down) - var(--up)); overflow: hidden; line-height: 1.3;

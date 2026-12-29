@@ -38,6 +38,8 @@ button.belled { display: flex; flex: none; align-items: center; justify-content:
 #news .spoke { font-size: 14px; line-height: 1.4; } #news .unread .spoke { font-weight: 650; }
 #news li.open .spoke { display: block; position: relative; z-index: 1; white-space: pre-wrap; user-select: text; font-weight: 500; }
 #news .meta { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; min-height: 26px; padding-right: 66px; color: var(--soft); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+/* what may be done with words stands on a line of its own, under who and when */
+#news .does { display: flex; align-items: center; gap: 16px; padding-right: 66px; } #news li:has(.does > :not(:empty, [hidden])) .meta { min-height: 0; } #news li:has(.does > :not(:empty, [hidden])) .does { min-height: 26px; }
 #news .muted { display: flex; margin-left: -4px; } #news .muted .glyph { width: 13px; height: 13px; stroke-width: 2; }
 #news .link { min-height: 0; padding: 0; border: 0; background: none; color: var(--ink); font-size: 12.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; } #news button.link { position: relative; z-index: 1; } #news .whole:empty { display: none; }
 #news .acts { position: absolute; right: 6px; bottom: 6px; z-index: 2; display: flex; gap: 2px; opacity: 0; } #news li:hover .acts, #news li:has(:focus-visible) .acts { opacity: 1; }

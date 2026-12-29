@@ -67,7 +67,7 @@ function newsRow(id) {
     visit: el("button", { className: "link", onclick: async () => { const x = r.x; $("#news").hidePopover(); if (x.unread) await markRead([x]); openNotice(x); } }, "Abrir a página"), whole: el("span", { className: "link whole", "aria-hidden": "true" }),
     mark: el("button", { className: "icon", title: "Marcar como lido", "aria-label": "Marcar como lido", onclick: () => markRead([r.x]) }, glyph("check")),
     more: el("button", { className: "icon", title: "Mais", "aria-label": "Mais", "aria-haspopup": "true", onpointerdown: () => { r.was = parts().rowMenu.matches(":popover-open") && newsFor === id; }, onclick: () => { if (!r.was) rowMenu(id, r); r.was = false; } }, glyph("more")) };
-  r.li = el("li", {}, r.point, r.pic, el("div", { className: "body" }, r.go, r.spoke, el("div", { className: "meta" }, r.from, r.muted, r.whole, r.visit)), el("div", { className: "acts" }, r.mark, r.more));
+  r.li = el("li", {}, r.point, r.pic, el("div", { className: "body" }, r.go, r.spoke, el("div", { className: "meta" }, r.from, r.muted), el("div", { className: "does" }, r.whole, r.visit)), el("div", { className: "acts" }, r.mark, r.more));
   r.muted.append(glyph("bell", ["slash", "gap"], "slash"));
   r.go.addEventListener("click", () => {
     const x = r.x; if (x.kind !== "words") { $("#news").hidePopover(); openNotice(x); return; }
@@ -181,7 +181,7 @@ const cardKey = x => (x.kind === "words" ? idOf(x) : x.key);
 function drawCards() {
   if (!cards.length) cardsMore = 0;
   const box = $("#cards"); let more = box.querySelector(".more");
-  if (cardsMore) { more ||= el("button", { className: "more", onclick: () => $("#news").showPopover() }); more.textContent = `mais ${cardsMore}`; }
+  if (cardsMore) { more ||= el("button", { className: "more", onclick: () => $("#news").showPopover() }); more.textContent = `mais ${cardsMore} ${cardsMore === 1 ? "aviso" : "avisos"}`; }
   keepIn(box, [...(cardsMore ? [more] : []), ...cards.map(c => c.node)]);
 }
 function dropCard(c) { clearTimeout(c.timer); const i = cards.indexOf(c); if (i < 0) return; cards.splice(i, 1); drawCards(); }

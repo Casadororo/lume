@@ -31,6 +31,7 @@ test("the notices on a phone", { skip: !BROWSER && "BROWSER names no browser", t
   await t.test("long words of the agent open where they stand, and nothing is read by opening", async () => {
     assert.equal(await js("document.querySelector('.told .whole:not(:empty)').textContent"), "Ler tudo"); await press(".told li.spoken .notice");
     await has("document.querySelector('.told li.spoken.open .whole')?.textContent === 'Recolher'", "the whole of them"); assert.equal(m.seen.words, undefined);
+    assert.equal(await js("[...document.querySelectorAll('.told li.spoken .does button')].map(b => b.textContent).join()"), "Recolher,Abrir a página", "both on one line");
   });
 
   await t.test("all marked as read: the pages are seen and the words read", async () => {
