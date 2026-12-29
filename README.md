@@ -143,8 +143,8 @@ which seals the list of your devices; without one it does not turn on.
 - **It listens on `127.0.0.1` only.** Tailscale Serve carries it to your devices. Lume runs its two fixed commands itself, only after
   a press in its own window, and puts them back while the access is on, and takes them away when the access is off or over, or when its port is taken. Another program's line is never touched, and Funnel is never used.
 - **On means today only**, and closing Lume or the PC ends it. "Until a date, also after a restart" is a choice of its own, two weeks at
-  most; the last choice is marked the next time, while its day is ahead. While it is on, the window and the menu beside the clock say so, with a button that turns
-  it off and ends every session (in a narrow window, one press on the green light away).
+  most; the last choice is marked the next time, while its day is ahead. A small light in the window says how it stands (gray off, green on, amber when no phone gets through or it was shut). A press on it only opens what is
+  known, with the button that turns it off and ends every session; the menu beside the clock has one too.
 - **Each device is let in once, at the PC**, with a code and six digits to compare, and signs in with a key of its own plus a
   fingerprint, face or PIN (or a phrase, if you allow it). It asks for that again after an hour without use, never for anything at the PC.
   Within that hour whoever holds it unlocked is in. It may look only, or look, comment and answer, and you can remove it.
