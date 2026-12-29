@@ -33,9 +33,9 @@ export function bell({ open, settings, window, play, far, changed }) {
   let tray = null, count = 0, rang = 0, said = "", afar = "", over; const hush = pause => { setPrefs({ pause }); menu(); changed(); }; const day = t => new Date(t).toLocaleDateString("pt-BR", { day: "numeric", month: "long" });
   const items = (on = far.sign()) => [ ...(on ? [{ label: on.cut ? CUT : on.again ? `Acesso de fora ligado até ${day(on.until)}` : "Acesso de fora ligado, só hoje", click: () => far.open() }, { label: "Desligar agora", click: () => far.off() }, { type: "separator" }] : SHUT[far.shut?.()] ? [{ label: `${SHUT[far.shut()]}: veja por quê`, click: () => far.open() }, { type: "separator" }] : []),
     { label: count ? `Abrir o Lume (${count} ${count === 1 ? "novidade" : "novidades"})` : "Abrir o Lume", click: () => open() }, { label: "Configurações", click: () => settings() }, { type: "separator" },
-    { label: "Tocar um som quando chegar algo", type: "checkbox", checked: prefs().sound, click: i => { setPrefs({ sound: i.checked }); said = ""; menu(); } },
+    { label: "Tocar um som quando chegar algo", type: "checkbox", checked: prefs().sound, click: i => { setPrefs({ sound: i.checked }); said = ""; menu(); changed(); } },
     paused() ? { label: "Voltar a tocar", click: () => hush(0) } : { label: "Silenciar por 1 hora", click: () => hush(Date.now() + 36e5) },
-    { label: `Abrir junto com o ${WINDOWS ? "Windows" : "computador"}`, type: "checkbox", checked: boot(), click: i => { boot(i.checked); said = ""; menu(); } }, { type: "separator" },
+    { label: `Abrir junto com o ${WINDOWS ? "Windows" : "computador"}`, type: "checkbox", checked: boot(), click: i => { boot(i.checked); said = ""; menu(); changed(); } }, { type: "separator" },
     { label: "Sair", click: () => { setPrefs({ left: true }); app.quit(); } } ];
   // Linux shows a change in the menu, also a tick, only when it is given again. Ubuntu then takes the menu down and builds it anew, even under the pointer, so it is given only when it says something else
   // when a pause ends by itself, the menu and the window say so too

@@ -18,7 +18,7 @@ const { standIn } = await import("./tailscale-mock.mjs"), tail = standIn(); app.
 await import("../app/main.mjs");
 let code = 1;
 // "Acesso de fora", from the panel to the port: off as it comes, on, a device let in, what it says, and off again. SHOTS: a folder for pictures of the panel.
-const menus = []; app.on("lume:menu", l => { menus.push(l.map(x => x.label)); });
+const menus = []; let beside = []; app.on("lume:menu", l => { beside = l; menus.push(l.map(x => x.label)); });
 async function farAway(win, js) {
   const { Device, callOf, until: soon } = await import("./gate-kit.mjs"), press = t => js(`(b => b.click())([...document.querySelectorAll("#far button")].find(b => b.textContent === ${JSON.stringify(t)}))`), reads = t => until(() => js(`document.querySelector("#far").textContent.includes(${JSON.stringify(t)})`), `the panel says ${t}`);
   const shot = async name => { if (!process.env.SHOTS) return; await wait(400); fs.writeFileSync(path.join(process.env.SHOTS, `${name}.png`), (await win.webContents.capturePage()).toPNG()); };
@@ -95,7 +95,10 @@ async function noticing() {
   assert.ok(menus.at(-1).includes("Configurações"), "both stand beside the clock");
   const block = path.join(root, "data", "avisar.json.part"); fs.mkdirSync(block);
   try { await press("#news header [popovertarget=news-hush]"); await js("[...document.querySelectorAll('#news-hush button')].find(b => b.textContent === 'Por 1 hora').click()"); await until(() => js("document.querySelector('#note').textContent.startsWith('Não consegui gravar no disco')"), "said"); await press("#news .hushed button"); await until(() => js("document.querySelector('#news .hushed').hidden"), "it rings again"); } finally { fs.rmdirSync(block); }
-  await press("#news header [aria-label='Configurações dos avisos']"); await until(() => js("document.querySelector('#settings').open && document.querySelector('#settings-title').textContent === 'Avisos'"), "the gear leads to its section"); await js("document.querySelector('#settings').close()"); await panel();
+  await press("#news header [aria-label='Configurações dos avisos']"); await until(() => js("document.querySelector('#settings').open && document.querySelector('#settings-title').textContent === 'Avisos'"), "the gear leads to its section");
+  // what is ticked beside the clock shows in the open window of the settings
+  const ticked = () => js("[...document.querySelectorAll('#settings .set-row')].find(r => r.querySelector('b').textContent === 'Som').querySelector('.switch').checked"); for (const checked of [false, true]) { beside.find(x => x.label === "Tocar um som quando chegar algo").click({ checked }); await until(async () => await ticked() === checked, `the switch follows: ${checked}`); }
+  await js("document.querySelector('#settings').close()"); await panel();
   // all at once: what is a page is seen, and one with a question without an answer goes on waiting in its shelf
   const sixth = "all.find(x => x.id === 'sixth')"; assert.equal(await js(`${sixth}.isNew && ${sixth}.lacks > 0`), true, "new, with a question in it");
   await press("#news .turn .all"); await until(() => count === 0, "all read"); await js("[...document.querySelectorAll('#news .sides button')][0].click()"); await until(() => js("document.querySelector('#news .list').textContent.startsWith('Tudo lido')"), "it says so"); await shut();
