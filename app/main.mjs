@@ -55,10 +55,11 @@ function delivered(request) {
   let p = pathOf(url); if (!p || p.endsWith("/")) p += "index.html";
   const f = store.file(d.project, d.id, d.n, p); return f ? send(f, type(p), request, { "cache-control": "no-cache" }) : none();
 }
-const SHELL = new Set(["index.html", "shell.js", "shell.css", "main-view.js", "main-view.css", "now.js", "now.css", "seen.js", "seen.css", "far.js", "far.css", "connect.js", "connect.css", "archivo.woff2", "strip.html", "strip.js", "strip.css", "note.html", "note.js", "sound.wav"]);
+const SHELL = new Set(["index.html", "shell.js", "shell.css", "main-view.js", "main-view.css", "now.js", "now.css", "seen.js", "seen.css", "far.js", "far.css", "connect.js", "connect.css", "settings.js", "settings.css", "archivo.woff2", "strip.html", "strip.js", "strip.css", "note.html", "note.js", "sound.wav"]);
 function own(request) {
   const url = new URL(request.url), p = pathOf(url), [kind, name, ext, n, ...rest] = p.split("/");
   if (SHELL.has(p)) return send(path.join(here, p), type(p), request, { "cache-control": "no-store" });
+  if (p === "icon.svg") return send(path.join(here, "../assets/icon.svg"), type(p), request); // the sign of the app, in "Sobre"
   if (!store) return none();
   try {
     if (kind === "cover") { const f = store.cover(name, ext, +n); return f ? send(f, type(f), request) : none(); }
@@ -173,7 +174,7 @@ function openFar() {
 
 // ---- telling the person ----
 const play = () => { if (!win) open({ behind: true }); if (win.webContents.isLoading()) win.webContents.once("did-finish-load", () => tell("sound")); else tell("sound"); };
-const ringer = bell({ open: show, window: () => (win && !win.isDestroyed() ? win : null), play, far: { sign: () => far?.sign(), shut: () => far?.shut(), off: () => far?.turnOff(), open: () => { show(); if (win.webContents.isLoading()) win.webContents.once("did-finish-load", () => tell("far", true)); else tell("far", true); } } }), count = () => ringer.mark(store ? notices(store, seen).filter(x => x.unread).length : 0);
+const ringer = bell({ open: show, settings: openSettings, window: () => (win && !win.isDestroyed() ? win : null), play, far: { sign: () => far?.sign(), shut: () => far?.shut(), off: () => far?.turnOff(), open: () => { show(); if (win.webContents.isLoading()) win.webContents.once("did-finish-load", () => tell("far", true)); else tell("far", true); } } }), count = () => ringer.mark(store ? notices(store, seen).filter(x => x.unread).length : 0);
 // The list in front of the eyes tells by itself what was delivered; a delivery that is open covers it.
 const looking = () => !!win && !win.isDestroyed() && win.isFocused() && !view;
 function check() {
@@ -466,7 +467,8 @@ nativeTheme.on("updated", () => { if (win && !win.isDestroyed()) win.setTitleBar
 // Only the shell may ask for these.
 const ask = (name, f) => ipcMain.handle(name, (e, ...a) => { if (!win || e.sender !== win.webContents || !e.senderFrame?.url.startsWith("lume://app/")) throw new Error("not for you"); return f(...a); });
 const known = d => { if (!d || !isName(d.project) || !isName(d.id) || !Number.isInteger(d.n)) throw new Error("no such delivery"); return d; };
-ask("all", () => (store ? { folder: store.root, list: listed(), nows: nowsOf(store, seen), said: said(), pending: waiting().map(([key, x]) => ({ key: flat(key), id: key, ...x, text: textOf(now, key, x, store.answers(now.project, now.id, now.n).get(key)) })), left: now ? spare(now, waiting()).map(([slot, w]) => ({ slot, text: w.text, about: w.stood ? `Estava antes em “${w.question}”` : `Escrito para “${w.question || ""}”${w.choice ? `, “${w.choice}”` : ""}` })) : [], notices: heardOf(), far: far?.sign(), farShut: far?.shut(), bell: { sound: prefs().sound, boot: boot(), pause: prefs().pause, muted: prefs().muted }, theme: prefs().theme } : { folder: null, lost, usual: usual(), exists: Store.is(usual()), list: [], said: {}, far: far?.sign(), farShut: far?.shut() }));
+const chosenHere = () => ({ bell: { sound: prefs().sound, boot: boot(), pause: prefs().pause, muted: prefs().muted }, theme: prefs().theme });
+ask("all", () => (store ? { folder: store.root, list: listed(), nows: nowsOf(store, seen), said: said(), pending: waiting().map(([key, x]) => ({ key: flat(key), id: key, ...x, text: textOf(now, key, x, store.answers(now.project, now.id, now.n).get(key)) })), left: now ? spare(now, waiting()).map(([slot, w]) => ({ slot, text: w.text, about: w.stood ? `Estava antes em “${w.question}”` : `Escrito para “${w.question || ""}”${w.choice ? `, “${w.choice}”` : ""}` })) : [], notices: heardOf(), far: far?.sign(), farShut: far?.shut(), ...chosenHere() } : { folder: null, lost, usual: usual(), exists: Store.is(usual()), list: [], said: {}, far: far?.sign(), farShut: far?.shut(), ...chosenHere() }));
 ask("start", async other => {
   let dir = usual();
   if (other) { const r = await dialog.showOpenDialog(win, { title: "Onde ficam as entregas", buttonLabel: "Usar esta pasta", defaultPath: store ? path.dirname(store.root) : app.getPath("documents"), properties: ["openDirectory", "createDirectory"] }); if (r.canceled) return ""; try { dir = home(r.filePaths[0]); } catch (e) { return `Não consegui ler esta pasta. ${e.message}`; } }
@@ -492,9 +494,19 @@ const FAR = { on: o => far.turnOn({ host: o?.host, day: o?.day ?? null }), off: 
   copy: what => { const s = far.state(), t = { address: s.address, on: s.commands.on.join("\r\n"), off: s.commands.off.join("\r\n"), ...s.typed }[what]; if (t && !QUIET) clipboard.writeText(t); return !!t; } };
 ask("far", () => (far ? { ...far.state(), boot: boot(), folder: data() } : null));
 ask("far-do", (what, ...a) => { if (!far || !Object.hasOwn(FAR, what)) throw new Error("no such act"); return FAR[what](...a); });
-ask("prefs", p => { if (typeof p?.boot === "boolean") boot(p.boot); if (typeof p?.sound === "boolean") setPrefs({ sound: p.sound });
-  if (["system", "light", "dark"].includes(p?.theme)) setPrefs({ theme: p.theme }); if (Number.isFinite(p?.pause) && p.pause >= 0) setPrefs({ pause: p.pause }); if (Array.isArray(p?.muted) && p.muted.every(isName)) setPrefs({ muted: [...new Set(p.muted)] });
-  if (typeof p?.update === "boolean") { setPrefs({ update: p.update }); newer.turned(); } ringer.menu(); tell("changed"); });
+// false: the disk refused one of them. It counts all the same until the app ends, and the window puts back what was there.
+ask("prefs", p => { let kept = true; const write = some => { kept = setPrefs(some) && kept; }; if (typeof p?.boot === "boolean") boot(p.boot); if (typeof p?.sound === "boolean") write({ sound: p.sound });
+  if (["system", "light", "dark"].includes(p?.theme)) { write({ theme: p.theme }); nativeTheme.themeSource = p.theme; } if (Number.isFinite(p?.pause) && p.pause >= 0) write({ pause: p.pause }); if (Array.isArray(p?.muted) && p.muted.every(isName)) write({ muted: [...new Set(p.muted)] });
+  if (typeof p?.update === "boolean") { write({ update: p.update }); newer.turned(); } ringer.menu(); tell("changed"); return kept; });
+// What else the settings ask for. The addresses are fixed here: the window gives only the name of one. In a test nothing leaves the app: it hears what would be opened.
+const PLACES = { manual: "https://github.com/Casadororo/lume/blob/main/docs/manual.md", github: "https://github.com/Casadororo/lume" }, LICENSE = JSON.parse(fs.readFileSync(path.join(here, "../package.json"), "utf8")).license;
+let section = "general"; // of the settings: the one that was open, until the app ends, also when the window is made anew
+ask("section", name => (typeof name === "string" ? (section = word(name, 20)) : section));
+ask("about", () => ({ version: app.getVersion(), license: LICENSE }));
+ask("page", name => { if (!Object.hasOwn(PLACES, name)) return; if (QUIET) app.emit("lume:outside", PLACES[name]); else shell.openExternal(PLACES[name]); });
+ask("logs", () => { if (QUIET) app.emit("lume:outside", data()); else shell.openPath(data()); }); // where erros.log is
+ask("quit", () => { setPrefs({ left: true }); app.quit(); }); // as "Sair" beside the clock
+function openSettings() { show(); const say = () => tell("settings"); if (win.webContents.isLoading()) win.webContents.once("did-finish-load", say); else { win.webContents.focus(); say(); } }
 ask("try-sound", () => play());
 ask("update", what => { if (what === "look") newer.look(); if (what === "go") newer.go(); return INSTALLED || QUIET ? newer.state() : null; });
 ask("release", () => { if (!QUIET) shell.openExternal("https://github.com/Casadororo/lume/releases/latest"); });
@@ -594,6 +606,8 @@ else {
   app.on("select-client-certificate", (e, _w, _u, _l, use) => { e.preventDefault(); use(); }); // a site that asks who the person is gets no certificate of theirs
   app.on("will-quit", () => { for (const p of pens) p.last(); });
   app.on("window-all-closed", () => { /* it stays beside the clock, and tells what arrives */ });
+  // Ctrl+, opens the settings from anywhere, also from inside a delivered page, which has the keyboard then. A page makes no such key by itself.
+  app.on("web-contents-created", (_e, wc) => wc.on("before-input-event", (e, k) => { if (k.type === "keyDown" && k.key === "," && k.control && !k.alt && !k.shift && win) { e.preventDefault(); openSettings(); } }));
   app.whenReady().then(() => {
     // The last net. Electron answers an error that nobody caught with a box of the system, which holds the app until somebody presses it, and there may be nobody.
     process.on("uncaughtException", e => { mishap(e); tell("trouble", "Algo falhou dentro do Lume, e ele continua aberto. O que houve está em erros.log, na pasta das configurações dele."); }); process.on("unhandledRejection", mishap);
@@ -609,6 +623,7 @@ else {
       pages.on("will-download", (e, i) => { if (name === "covers" || !i.hasUserGesture() || !spend(5000)) e.preventDefault(); });
     }
     session.defaultSession.setPermissionRequestHandler((_w, _p, yes) => yes(false)); quiet();
+    if (!QUIET) nativeTheme.themeSource = prefs().theme; // in a test the theme is chosen by the test
     ringer.start(); openFar(); const last = folder(); if (last) { if (fs.existsSync(last)) use(last); else lost = last; }
     if (INSTALLED) { writeCommand(); newer.look(); setInterval(newer.look, 864e5).unref(); } if (QUIET) app.on("lume:latest", newer.heard);
     if (process.argv.includes("--tray")) count(); else show();

@@ -72,8 +72,8 @@ sha256sum -c lume-amd64.deb.sha256
 ### The first time
 
 1. Open Lume and choose the folder where the deliveries will live. One folder serves all your projects.
-2. In **Pasta e agente** (folder and agent), at the top, click **Copiar instruções do agente** (copy the instructions) and paste them
-   into the project's `CLAUDE.md` or `AGENTS.md`.
+2. Open **Configurações** (settings: the gear at the top, or Ctrl+,). Under **Agente**, click **Copiar instruções** (copy the
+   instructions) and paste them into the project's `CLAUDE.md` or `AGENTS.md`.
 3. Ask your agent for something worth looking at.
 
 The `lume` command is there once the app has opened for the first time (on Ubuntu, once it is installed). `lume --help` shows all of it.
@@ -81,8 +81,8 @@ The `lume` command is there once the app has opened for the first time (on Ubunt
 ### Later
 
 - **A newer version** is fetched by itself and shows as a button at the top of the window. **Atualizar agora** (update now) puts it in
-  place, and Lume closes and opens again; Ubuntu asks for your password. On Windows it also goes in when you quit Lume. The same box turns
-  the fetching off, and your deliveries and comments stay. Lume uses the file only when its SHA-256 is the one GitHub gives for the release.
+  place, and Lume closes and opens again; Ubuntu asks for your password. On Windows it also goes in when you quit Lume. **Configurações** >
+  **Atualizações** (updates) turns the fetching off, and your deliveries and comments stay. Lume uses the file only when its SHA-256 is the one GitHub gives for the release.
 - **Closing the window** leaves Lume beside the clock, so that it can tell you what arrives. Right-click its icon and choose **Sair** to quit.
 - **To remove it**, use Windows Settings > Apps, or `sudo apt remove lume`. Your deliveries stay in their folder, and the settings of
   Lume in `%APPDATA%\lume` or `~/.config/lume`.
@@ -108,8 +108,8 @@ cd lume
 node demo/deliver.mjs ../lume-demo
 ```
 
-Then open Lume. The first time, click **Escolher outra pasta** (choose another folder); later, **Pasta e agente** > **Trocar de
-pasta** (change folder). Pick `lume-demo`. New deliveries go to the folder that is open, so change back when you are done.
+Then open Lume. The first time, click **Escolher outra pasta** (choose another folder); later, **Configurações** > **Entregas** >
+**Trocar de pasta** (change folder). Pick `lume-demo`. New deliveries go to the folder that is open, so change back when you are done.
 
 ## What a page can do
 
@@ -136,7 +136,7 @@ stay in your folder. Found a hole? See [SECURITY.md](SECURITY.md).
 
 ## Access from your phone or laptop
 
-**Pasta e agente** > **Acesso de fora** lets your own devices look, comment and answer, through your
+**Configurações** > **Acesso de fora** > **Gerenciar** lets your own devices look, comment and answer, through your
 [Tailscale](https://tailscale.com) network. It is off until you turn it on at the PC. On Ubuntu it needs the keyring of the system,
 which seals the list of your devices; without one it does not turn on.
 

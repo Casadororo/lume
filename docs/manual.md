@@ -16,7 +16,7 @@ você tenha escolhido **Sair**.
   com as suas palavras. Só o que mudou desde a sua última visita aparece marcado.
 - **Avisos:** quando algo chega, o Lume toca um som e põe o número de novidades no ícone, na barra de tarefas (no Ubuntu, no dock) e muda o que fica ao lado do relógio.
   O agente também manda recados, que ficam em **Avisos**, no alto da janela. O som é do próprio app e não depende das notificações do
-  sistema; ele se desliga em **Avisos**. Fechar a janela não desliga o app: para isso, botão direito no ícone ao lado do relógio, **Sair**.
+  sistema; ele se desliga em **Configurações** > **Avisos**. Fechar a janela não desliga o app: para isso, botão direito no ícone ao lado do relógio, **Sair**.
 - **Versões:** cada entrega é uma cópia congelada. As antigas continuam abrindo.
 - **Escolhas na página:** o que você escolhe fica marcado, e uma barra no canto conta o que falta salvar. **Salvar** ou Ctrl+S manda tudo
   para o agente. **Descartar** desfaz. O que espera aparece também nos comentários, ao lado, e na própria barra quando eles estão
@@ -41,22 +41,36 @@ você tenha escolhido **Sair**.
    [`lume-amd64.deb`](https://github.com/Casadororo/lume/releases/latest/download/lume-amd64.deb) e rode `sudo apt install ./lume-amd64.deb`.
    A senha é para o perfil do AppArmor que vem no pacote: sem ele, o Ubuntu não deixa o app isolar as páginas.
 2. Na primeira vez, escolha a pasta das entregas. Pode ser qualquer lugar, e uma só serve para todos os projetos.
-3. Em **Pasta e agente**, no alto da janela, clique em **Copiar instruções do agente** e cole no `CLAUDE.md` do projeto.
+3. Abra as **Configurações** (a engrenagem no alto da janela, ou Ctrl+,) e, em **Agente**, clique em **Copiar instruções**. Cole no
+   `CLAUDE.md` do projeto.
 
 O comando `lume`, que o agente usa, aparece quando o app abre pela primeira vez (no Ubuntu, já na instalação). `lume --help` mostra tudo. Desinstalar
 não apaga a pasta das entregas.
 
-Quando sai uma versão nova, o Lume a baixa sozinho, confere se o arquivo é o que foi publicado e mostra um botão no alto da janela. Nele,
-**Atualizar agora** instala: o Lume fecha e abre de novo sozinho, e as entregas e os comentários ficam. O Ubuntu pede a sua senha; no
-Windows, a versão nova também entra quando você sai do Lume. Na mesma janelinha você desliga o download automático, e em **Pasta e
-agente** > **Procurar versão nova** você procura na hora.
+Quando sai uma versão nova, o Lume a baixa sozinho, confere se o arquivo é o que foi publicado e mostra um botão no alto da janela, que
+leva a **Configurações** > **Atualizações**. Ali **Atualizar agora** instala: o Lume fecha e abre de novo sozinho, e as entregas e os
+comentários ficam. O Ubuntu pede a sua senha; no Windows, a versão nova também entra quando você sai do Lume. Na mesma seção você
+desliga o download automático (**Atualizar sozinho**) e procura na hora (**Procurar versão nova**).
 
 O app se chamava Vitrine: onde o comando `vitrine` já existia ele continua, e uma pasta daquela época abre como está (nela, `.lume` se
 chama `.vitrine`).
 
+## Configurações
+
+A engrenagem no alto da janela, Ctrl+, de qualquer lugar do app, ou **Configurações** no menu do ícone ao lado do relógio. O que você
+muda vale na hora, sem **Salvar**. Se o disco não aceitar gravar, o controle volta como estava e diz.
+
+- **Geral:** aparência (a do sistema, clara ou escura), abrir junto com o sistema e **Sair do Lume**.
+- **Avisos:** o som, com **Ouvir**; silenciar por uma hora ou até amanhã às 8h; e o som de cada projeto.
+- **Entregas:** a pasta, o que há nela, **Abrir a pasta** e **Trocar de pasta**. Nada é movido ao trocar.
+- **Agente:** **Copiar instruções** para o `CLAUDE.md` do projeto.
+- **Acesso de fora:** como ele está, e **Gerenciar**.
+- **Atualizações:** a versão em uso, a nova e o que mudou nela.
+- **Sobre:** versão, licença, o manual, o GitHub e a pasta de registros, onde fica o `erros.log`.
+
 ## Acesso de fora
 
-Em **Pasta e agente**, **Acesso de fora** deixa os seus aparelhos olharem, comentarem e responderem pela sua rede do Tailscale. De
+Em **Configurações** > **Acesso de fora**, **Gerenciar** abre o painel que deixa os seus aparelhos olharem, comentarem e responderem pela sua rede do Tailscale. De
 fora não dá para executar, apagar nem mudar configurações.
 
 No aparelho, o que você marca espera embaixo da tela, com **Descartar** e **Salvar**, também nas perguntas da página principal. Numa opção
