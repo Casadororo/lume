@@ -1,6 +1,25 @@
-/* The panel "Acesso de fora", and the sign in both bars while it is on. */
-.afar { display: flex; align-items: center; gap: 2px; flex: none; } #top .afar { margin-right: 6px; } .afar button:last-child { min-height: 30px; padding: 0 11px; }
-.afar .lit { display: flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 700; padding: 0 10px; } .afar .lit::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: light-dark(oklch(.55 .15 150), oklch(.8 .17 150)); }
+/* The light in both bars and what drops from it, and the panel "Acesso de fora". */
+.afar { flex: none; } #top .afar { margin-right: 4px; }
+button.light { display: grid; place-items: center; width: 34px; min-height: 34px; height: 34px; padding: 0; border-radius: 50%; } body:has(> #far-drop:popover-open) button.light { background: var(--lift); }
+/* While the dropdown is open the bars do not move the window, so that a press on them closes it. */
+body:has(> #far-drop:popover-open) :is(#top, #top h1, #bar) { app-region: no-drag; }
+/* off is a gray of its own, not the paint of the wall */
+.led { display: block; flex: none; --lamp: light-dark(oklch(.64 .006 250), oklch(.62 .006 250)); width: 10px; height: 10px; border-radius: 50%; background: var(--lamp); box-shadow: inset 0 1px 2px rgb(0 0 0 / .35); }
+.led.lit { --lamp: light-dark(oklch(.6 .17 150), oklch(.82 .19 150)); background: radial-gradient(circle at 36% 32%, color-mix(in oklab, var(--lamp) 45%, white), var(--lamp) 62%); box-shadow: 0 0 0 2px color-mix(in oklab, var(--lamp) 24%, transparent), 0 0 9px 2px color-mix(in oklab, var(--lamp) 55%, transparent); }
+svg.led.warn { width: 14px; height: 13px; border-radius: 0; background: none; box-shadow: none; overflow: visible; fill: light-dark(oklch(.6 .15 62), oklch(.83 .16 78)); filter: drop-shadow(0 0 4px light-dark(oklch(.75 .16 70 / .75), oklch(.83 .16 78 / .6))); }
+
+/* The stills of the views that have stepped aside, each where it stood. */
+.far-still { position: fixed; border-radius: 6px; pointer-events: none; }
+#far-drop { position: fixed; inset: auto; width: 320px; max-height: calc(100vh - var(--bar) - 16px); margin: 0; padding: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; border: 1px solid var(--edge); border-radius: 8px; background: var(--deep); color: var(--ink); box-shadow: 0 12px 32px rgb(0 0 0 / .28); app-region: no-drag; }
+#far-drop:focus { outline: none; } #far-drop p { font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+#far-drop header { display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: center; column-gap: 11px; padding: 16px 18px 15px; } #far-drop header .led { justify-self: center; } #far-drop h2 { font-size: 19px; font-weight: 800; font-stretch: 112%; line-height: 1.25; } #far-drop header p { grid-column: 2; margin-top: 2px; color: var(--soft); font-variant-numeric: tabular-nums; }
+#far-drop section { display: grid; gap: 8px; border-top: 1px solid var(--edge); padding: 13px 18px 14px; } #far-drop .wrong { font-weight: 700; color: light-dark(oklch(.48 .17 28), oklch(.8 .12 40)); }
+#far-drop h3 { font-size: 12.5px; font-weight: 700; color: var(--soft); } #far-drop section h3 + p { color: var(--soft); margin-top: -4px; }
+#far-drop ul { list-style: none; margin: -4px 0 -3px; padding: 0; max-height: 196px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; } #far-drop li { display: flex; align-items: center; gap: 12px; min-height: 28px; font-size: 14px; }
+#far-drop li span:first-child { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #far-drop li span + span { flex: none; color: var(--soft); font-variant-numeric: tabular-nums; }
+#far-drop li.there span + span { display: flex; align-items: center; gap: 7px; color: var(--ink); } #far-drop li.there span + span::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: light-dark(oklch(.6 .17 150), oklch(.82 .19 150)); }
+#far-drop footer { display: grid; gap: 6px; border-top: 1px solid var(--edge); padding: 14px 18px 12px; } #far-drop footer button { min-height: 38px; font-weight: 600; } #far-drop footer .act { font-weight: 700; } #far-drop footer p { color: var(--soft); font-size: 13px; text-align: center; } #far-drop footer .bare { min-height: 32px; margin-bottom: -4px; }
+#far-drop footer:not(:has(.bare)) { padding-bottom: 16px; }
 
 #far { width: min(700px, 100vw - 48px); max-height: calc(100vh - 2 * var(--bar)); padding: 0 32px 28px; border: 1px solid var(--edge); border-radius: 8px; background: var(--deep); color: var(--ink); box-shadow: 0 24px 70px rgb(0 0 0 / .4); overflow: auto; overscroll-behavior: contain; scrollbar-color: var(--edge) transparent; }
 #far:focus { outline: none; } #far::backdrop { background: rgb(0 0 0 / .34); app-region: no-drag; }
@@ -19,6 +38,4 @@
 #far .pair { margin-top: 14px; padding: 18px 20px 20px; border-radius: 6px; background: var(--wall); } #far .pair select, #far .pair code { background: var(--deep); } #far .pair p + h4 { margin-top: 16px; } #far .pair .picks { margin-top: 0; }
 #far .digits { font-size: 50px; font-weight: 800; line-height: 1.1; letter-spacing: .02em; font-variant-numeric: tabular-nums; margin: 10px 0 8px; user-select: text; }
 #far summary { cursor: pointer; font-weight: 700; font-size: 16px; } #far details ol { list-style: none; margin: 12px 0 0; padding: 0; font-size: 14px; } #far details li { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 12px; padding: 5px 0; } #far time { color: var(--soft); font-variant-numeric: tabular-nums; } #far details span { overflow-wrap: anywhere; } #far details { padding-bottom: 20px; } #far details:last-child { padding-bottom: 0; } #far details p { margin-top: 10px; } #far .row + .hint { margin-top: 10px; } #far section, #far details { scroll-margin-top: 62px; }
-/* the green light stays, and leads to the panel, where the button to turn it off stands: here it would push the other buttons out of the window */
-@media (max-width: 1180px) { #bar .afar .lit { font-size: 0; gap: 0; } #bar .afar .lit + button, #bar .afar .cut + button { display: none; } }
 #far > .wrong { margin-bottom: 18px; }

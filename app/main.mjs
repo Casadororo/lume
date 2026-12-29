@@ -498,7 +498,11 @@ ask("prefs", p => { if (typeof p?.boot === "boolean") boot(p.boot); if (typeof p
 ask("try-sound", () => play());
 ask("update", what => { if (what === "look") newer.look(); if (what === "go") newer.go(); return INSTALLED || QUIET ? newer.state() : null; });
 ask("release", () => { if (!QUIET) shell.openExternal("https://github.com/Casadororo/lume/releases/latest"); });
-ask("reveal", async () => { const mine = view; await ready; if (mine && view === mine) { mine.setVisible(true); mine.webContents?.focus(); } });
+ask("reveal", async () => { const mine = view; await ready; if (!mine || view !== mine) return; if (stoodAside) { stoodAside.push(mine); return; } mine.setVisible(true); mine.webContents?.focus(); });
+// A view lies over all that the window draws, so what drops from a bar beside a page would lie under it. For that the views that are in sight give their pictures, and then step aside.
+let stoodAside = null; const inSightViews = () => win.contentView.children.filter(v => v.webContents && v.webContents !== win.webContents && v.getVisible());
+ask("picture", async () => (await Promise.all(inSightViews().map(async v => { const i = await v.webContents.capturePage().catch(() => null); return i && !i.isEmpty() ? { ...v.getBounds(), src: i.toDataURL() } : null; }))).filter(Boolean));
+ask("aside", on => { if (on && !stoodAside) { stoodAside = inSightViews(); for (const v of stoodAside) v.setVisible(false); } else if (!on && stoodAside) { for (const v of stoodAside) if (v.webContents && !v.webContents.isDestroyed()) v.setVisible(true); stoodAside = null; } });
 ask("write", key => { if (typeof key !== "string" || !view || !drafts[placeOf(now)]?.given[key]?.asks) return; if (key !== writing) settle(); writing = key; strip("", true); view.webContents.send("show", key); });
 ask("beside", l => { if (!now || !Array.isArray(l)) return; const was = lastOwn !== null && rowsIn.get(lastOwn) === false; rowsIn = new Map(l.filter(Array.isArray).map(([k, on]) => [k, on === true])); if (frame?.round && waiting().length && was !== (lastOwn !== null && rowsIn.get(lastOwn) === false)) strip(); });
 ask("drop", slot => { if (!now) return; const w = drafts[placeOf(now)]?.words; if (w && typeof slot === "string" && Object.hasOwn(w, slot)) delete w[slot]; tidy(placeOf(now)); tell("changed"); });
@@ -578,7 +582,7 @@ function open({ behind = false } = {}) {
   win.webContents.on("before-input-event", (_e, k) => { if (k.type === "keyDown" && k.key === "F12") win.webContents.toggleDevTools(); });
   win.once("ready-to-show", () => { if (QUIET) win.showInactive(); else if (behind) { if (process.platform === "win32") { win.setOpacity(0); win.showInactive(); win.minimize(); win.setOpacity(1); } else win.minimize(); } else win.show(); count(); });
   win.on("close", () => leave());
-  win.on("closed", () => { win = null; view = null; band?.webContents?.close(); note?.webContents?.close(); band = note = null; bandReady = noteReady = false; });
+  win.on("closed", () => { win = null; view = null; band?.webContents?.close(); note?.webContents?.close(); band = note = null; bandReady = noteReady = false; stoodAside = null; });
   win.on("focus", () => { tell("changed"); });
   win.loadURL("lume://app/index.html");
 }

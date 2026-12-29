@@ -1,6 +1,6 @@
 "use strict";
-// "Acesso de fora": the panel where the person turns it on and off, lets a device in and takes it out, and the sign in both bars while it is on.
-// What happens is decided in src/access.mjs and src/connect.mjs; here it is only shown. How a phone is let in stands in connect.js. It uses el, fill, $, note and when of shell.js.
+// "Acesso de fora": the panel where the person turns it on and off, lets a device in and takes it out; the light in both bars, and what drops from it.
+// What happens is decided in src/access.mjs and src/connect.mjs; here it is only shown. How a phone is let in stands in connect.js. It uses el, fill, $, at, home, note and when of shell.js.
 // What was typed or picked and not sent yet. Each time the panel opens, the last choice is marked while its day is ahead (chosen, in src/connect.mjs), or else "only today", and all three rights.
 const FAR_PC = navigator.platform.startsWith("Win") ? "Windows" : "computador"; let farIs = null, farDrawn = ""; const farNew = { host: null, other: false, again: null, day: "", say: true, phrase: false, sure: "", wrong: "", lines: null }, farForm = { ...farNew };
 
@@ -12,10 +12,8 @@ const farAgain = () => farForm.again ?? !!farIs?.chosen, farPicked = () => farFo
 const farDays = s => Array.from({ length: s.days + 1 }, (_, i) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + i); return el("option", { value: farDate(d), selected: farDate(d) === farPicked() }, d.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })); });
 const farUntil = s => (s.again ? `até o fim de ${farDay(s.until)}` : "só hoje");
 const farOff = async () => { const w = await app.farDo("off"); note(w ? "O acesso está desligado, mas isso ainda não está gravado. O Lume continua tentando." : "Acesso de fora desligado"); };
-const farSign = () => (home.far ? el("div", { className: "afar" }, home.far.cut ? el("button", { className: "bare cut", id: "far-cut", title: "Clique para ver por quê.", onclick: farOpen }, "O celular não chega") : el("button", { className: "bare lit", title: `Ligado ${farUntil(home.far)}. Clique para ver os aparelhos.`, onclick: farOpen }, "Acesso de fora ligado"), el("button", { onclick: farOff }, "Desligar agora")) : FAR_SHUT[home.farShut] ? el("button", { className: "shut", id: "far-shut", title: "Clique para ver por quê.", onclick: farOpen }, FAR_SHUT[home.farShut]) : null);
-const FAR_SHUT = { funnel: "O Lume desligou o acesso de fora", waits: "Acesso de fora fechado por enquanto" };
-
 async function farOpen() {
+  if (farDropped()) { farDrop.hidePopover(); await farUnstill(true); }
   if (at) await leave(); Object.assign(farForm, farNew); farDrawn = "";
   await farLoad(true); const box = $("#far"); if (!box.open) box.showModal(); box.scrollTop = 0; box.focus(); tripBeat();
 }
@@ -23,11 +21,14 @@ async function farLoad(force) {
   if (!force && !$("#far").open) return; const s = await app.far(), was = farIs; farIs = s; if (was?.pairing?.stage !== "done" && s?.pairing?.stage === "done") { farForm.say = true; farForm.phrase = false; } // the next device is asked about anew
   if (!force && JSON.stringify(s) === farDrawn) return; farDrawn = JSON.stringify(s); farDraw();
 }
-app.on("far", open => { load(); if (open === true) farOpen(); else farLoad(); });
+app.on("far", open => { load(); if (open === true) farOpen(); else { farLoad(); farDropLoad(); } });
 
-// A double click is one press: its second half would fall on what the first one has just drawn there. The same for a key that is held down.
-document.querySelector("#far").addEventListener("click", e => { if (e.detail > 1 && e.target.closest("button, input, label")) { e.preventDefault(); e.stopPropagation(); } }, true);
-document.querySelector("#far").addEventListener("keydown", e => { if (e.repeat && ["Enter", " "].includes(e.key) && !e.target.matches("input[type=text]")) e.preventDefault(); }, true);
+// A double click is one press: its second half would fall on what the first one has just drawn there. The same for a key that is held down. In the panel and in the dropdown.
+const farDrop = Object.assign(document.createElement("div"), { id: "far-drop", popover: "auto", tabIndex: -1 }); farDrop.setAttribute("role", "dialog"); farDrop.setAttribute("aria-label", "Acesso de fora"); document.body.append(farDrop);
+for (const box of [document.querySelector("#far"), farDrop]) {
+  box.addEventListener("click", e => { if (e.detail > 1 && e.target.closest("button, input, label")) { e.preventDefault(); e.stopPropagation(); } }, true);
+  box.addEventListener("keydown", e => { if (e.repeat && ["Enter", " "].includes(e.key) && !e.target.matches("input[type=text]")) e.preventDefault(); }, true);
+}
 const farDo = async (what, ...a) => { let r; try { r = await app.farDo(what, ...a); } catch { note("Não consegui gravar no disco, então isso não mudou."); } await farLoad(true); return r; };
 const farCopy = (what, name) => el("button", { onclick: async () => { if (await app.farDo("copy", what)) note(name); } }, "Copiar");
 const farRadio = (group, id, on, name, set, ...more) => el("div", { className: "pick" }, el("label", {}, el("input", { type: "radio", name: group, id: `${group}-${id}`, checked: on, onchange: () => { set(); farDraw(); } }), el("span", {}, name)), ...more);
@@ -133,3 +134,96 @@ function farDid(l) {
   const call = /^(?:GET|POST) \/api\/([\w-]+)/.exec(l.what)?.[1], name = FAR_CALLS[call] || (call ? "Pediu algo" : l.what); return l.result === "ok" ? name : `${name}: ${FAR_NOT[l.result] || l.result}`;
 }
 const farLog = s => el("details", { id: "far-said", open: !!$("#far-said")?.open }, el("summary", { id: "far-log" }, "Registro do que aconteceu"), s.log.length ? el("ol", {}, ...s.log.map(l => el("li", {}, el("time", {}, when(l.at)), el("span", {}, l.device ? el("b", {}, `${l.device}: `) : null, `${farDid(l)}${l.before ? ` (mais ${l.before} iguais antes)` : ""}`)))) : el("p", { className: "hint" }, "Nada ainda."));
+
+
+// ---- the light in both bars, and what drops from it ----
+// The light says how the access stands. A press on it changes nothing: it opens the dropdown, and only the buttons in there turn it on or off.
+const FAR_SHUT = { funnel: "O Lume desligou o acesso de fora", waits: "Acesso de fora fechado por enquanto" };
+// -> [the kind of the light, what it says]
+const farStands = () => (home.far ? (home.far.cut ? ["cut", "Acesso de fora: o celular não chega"] : ["lit", `Acesso de fora ligado${home.far.again ? ` até ${farDay(home.far.until)}` : ", só hoje"}`]) : FAR_SHUT[home.farShut] ? ["shut", FAR_SHUT[home.farShut]] : ["off", "Acesso de fora desligado"]);
+// trouble has a shape of its own, so colour is not the only sign
+function farLed(kind) {
+  if (!["cut", "shut"].includes(kind)) return el("span", { className: `led ${kind}` });
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path"); s.setAttribute("viewBox", "0 0 14 13"); s.setAttribute("class", "led warn"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", "M5.7 1.9a1.5 1.5 0 0 1 2.6 0l4.5 8a1.5 1.5 0 0 1-1.3 2.2h-9a1.5 1.5 0 0 1-1.3-2.2z"); s.append(p); return s;
+}
+// home.far is null while it is off, and not there at all when Lume has no access from afar: then there is no light.
+function farSign() {
+  if (home.far === undefined) return null; const [kind, words] = farStands(); if (document.activeElement?.classList.contains("light")) queueMicrotask(farLightBack); // the bar is drawn again
+  return el("div", { className: "afar" }, el("button", { className: `bare light ${kind}`, title: words, "aria-label": words, "aria-haspopup": "dialog", popovertarget: "far-drop", onclick: e => { if (!farDropped()) { e.preventDefault(); farDropOpen(); } } }, farLed(kind)));
+}
+
+// ended: the person has turned it off here since the dropdown opened, and what was chosen: a day, or null for today only. asked: they pressed to turn it on here.
+let farEnded, farAsked = false, farTick = 0, farOpening = false;
+const farDropped = () => farDrop.matches(":popover-open");
+// each bar has its light: the one that is in sight
+const farLight = () => $(at ? "#bar .light" : "#top .light"), farLightBack = () => farLight()?.focus({ preventScroll: true });
+
+// A view lies over all that the window draws, so beside an open page the dropdown would lie under it. While it is open the views give their pictures and step aside.
+async function farStill() {
+  if (!at) return;
+  const l = (await app.picture()).map(({ src, x, y, width, height }) => { const i = el("img", { className: "far-still", src, alt: "" }); Object.assign(i.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` }); return i; });
+  document.body.append(...l); await Promise.all(l.map(i => i.decode().catch(() => {}))); await new Promise(y => requestAnimationFrame(() => requestAnimationFrame(y))); await app.aside(true);
+}
+// The picture stays a moment, under the view that is back. atOnce: what comes next draws over it anyway.
+async function farUnstill(atOnce) { await app.aside(false); const l = document.querySelectorAll(".far-still"), go = () => l.forEach(i => i.remove()); if (atOnce) go(); else setTimeout(go, 80); }
+
+async function farDropOpen() {
+  if (farOpening) return; farOpening = true;
+  try {
+    const where = at, s = await app.far(); if (!s) return; app.farDo("here", "front").catch(() => {}); /* it looks now whether a phone gets through */ await farStill(); if (where !== at) { await farUnstill(true); return; }
+    farEnded = undefined; farAsked = false; farDropDraw(s); farDrop.showPopover({ source: farLight() }); farDropPlace(); farDrop.focus({ preventScroll: true });
+    clearInterval(farTick); farTick = setInterval(() => { app.farDo("here", "front").catch(() => {}); farDropLoad(); }, 5000);
+  } finally { farOpening = false; }
+}
+async function farDropLoad() {
+  if (!farDropped()) return; const s = await app.far(); if (!farDropped()) return; if (!s) { farDrop.hidePopover(); return; }
+  if (farAsked && s.trip?.step === "missing") return farToPanel(); // Tailscale asks something: the panel is where the person goes on
+  if (farAsked && s.on && !s.trip) farAsked = false; farDropDraw(s); farDropPlace();
+}
+function farDropPlace() { const l = farLight()?.getBoundingClientRect(); if (l) Object.assign(farDrop.style, { top: `${l.bottom + 7}px`, left: `${Math.max(8, Math.min(innerWidth - farDrop.offsetWidth - 8, l.right + 10 - farDrop.offsetWidth))}px` }); }
+function farDropDraw(s) {
+  const next = el("div", {}, ...farDropParts(s)); if (farDrop.firstChild?.isEqualNode(next)) return;
+  const had = farDrop.contains(document.activeElement) && document.activeElement.id; farDrop.replaceChildren(next); if (had !== false) (document.getElementById(had) || farDrop).focus({ preventScroll: true });
+}
+const farToPanel = async () => { farDrop.hidePopover(); farLightBack(); await farOpen(); };
+const farDropOff = async s => { farEnded = s.again ? farDate(s.until) : null; farAsked = false; await farDo("off"); await farDropLoad(); };
+// the same as "Ligar o acesso" in the panel: the way is made, for the devices that are there
+const farDropOn = async day => { farAsked = true; await farDo("begin", { pair: false, day }); await farDropLoad(); };
+
+// How long, in the two largest words that say something. short: of a device, where the largest is enough beyond a day.
+function farFor(ms, short) {
+  const m = Math.floor(ms / 6e4), h = Math.floor(m / 60), d = Math.floor(h / 24); if (m < 1) return "menos de um minuto"; if (m < 60) return `${m} min`;
+  if (h < 24) return m % 60 && !short ? `${h} h ${m % 60} min` : `${h} h`; return `${d} ${d === 1 ? "dia" : "dias"}${h % 24 && !short ? ` e ${h % 24} h` : ""}`;
+}
+const farHead = (kind, title, sub) => el("header", {}, farLed(kind), el("h2", {}, title), sub ? el("p", {}, sub) : null);
+const farPress = (id, name, onclick, className) => el("button", { id, className, onclick }, name);
+const farManage = () => farPress("drop-manage", "Gerenciar aparelhos", farToPanel, "bare");
+const farFoot = (...kids) => el("footer", {}, ...kids);
+function farDevicesNow(s) {
+  const l = [...s.devices].sort((a, b) => b.there - a.there || (b.last || 0) - (a.last || 0));
+  return el("section", {}, el("h3", {}, "Aparelhos"), l.length ? el("ul", {}, ...l.map(d => el("li", { className: d.there ? "there" : "" }, el("span", { title: d.name }, d.name), el("span", {}, d.there ? "aberto agora" : d.last ? `há ${farFor(Date.now() - d.last, true)}` : "ainda não usado")))) : el("p", {}, "Nenhum autorizado ainda."));
+}
+function farDropParts(s) {
+  const t = s.trip && !s.trip.pair ? s.trip : null, until = s.on ? (s.again ? `até ${farDay(s.until)}` : "desliga à meia-noite") : "", since = s.on ? `Há ${farFor(Date.now() - s.since)} · ${until}` : "";
+  const unsaved = s.unsaved ? el("p", { className: "wrong", role: "alert" }, "Sua última mudança já vale, mas ainda não está gravada. O Lume continua tentando.") : null, off = () => farPress("drop-off", "Desligar o acesso", () => farDropOff(s));
+  const trouble = (title, ...more) => [farHead("shut", title), el("section", {}, ...more, unsaved), farFoot(farPress("drop-panel", "Ver no painel", farToPanel, "act"), s.on ? off() : null)];
+  if (t?.step === "missing") { const m = TRIP_LACKS[t.why]?.(s); return trouble(s.on ? "O celular não chega" : "Ainda não ligou", el("p", { className: "wrong", role: "alert" }, m ? `${m.big}.` : FAR_WRONG[t.why] || "Não deu certo."), m ? el("p", {}, m.text) : null); }
+  if (t) return [farHead("off", "Ligando…", TRIP_WAITS[t.step]?.[0]), farFoot(s.on ? off() : null, farManage())];
+  if (s.on && s.cut) return [farHead("cut", "O celular não chega", since), el("section", {}, el("p", { className: "wrong", role: "alert" }, FAR_WAY[s.way?.why] || FAR_WAY.lines), el("p", {}, "O Lume tenta de novo a cada minuto."), unsaved), farFoot(farPress("drop-panel", "Resolver no painel", farToPanel, "act"), off())];
+  if (s.on) return [farHead("lit", "Ligado", since), unsaved, farDevicesNow(s), farFoot(off(), farManage())];
+  if (s.funnel) return trouble("O Lume desligou o acesso", el("p", { className: "wrong", role: "alert" }, `No Tailscale, a porta ${s.funnel} foi aberta para a internet inteira (a opção Funnel). Não foi o Lume que fez isso.`), el("p", {}, "Desligue essa opção no Tailscale e ligue de novo no painel."));
+  if (s.waiting && s.waiting.why !== "over") return trouble("Fechado por enquanto", el("p", { className: "wrong", role: "alert" }, (FAR_WAITS[s.waiting.why] || FAR_WAITS.start)(s.waiting)), el("p", {}, "O Lume tenta de novo a cada minuto e volta sozinho quando isso se resolver."));
+  if (s.problem) return trouble("Desligado", el("p", { className: "wrong", role: "alert" }, "A lista de aparelhos autorizados não abre, então o acesso não liga."));
+  const some = s.devices.length > 0, again = farEnded !== undefined, day = again ? farEnded : s.chosen || null;
+  const left = s.waiting?.why === "over" ? FAR_WAITS.over(s.waiting) : s.stuck ? (FAR_STUCK[s.stuck] || FAR_SLOW).text : s.loose ? "No Tailscale ainda há uma ligação para a porta do Lume." : "";
+  return [farHead("off", "Desligado", again ? `Ninguém de fora entra agora.${some ? " Os aparelhos continuam autorizados." : ""}` : "Para olhar, comentar e responder pelo celular ou pelo notebook."),
+    left || unsaved ? el("section", {}, left ? el("p", { role: "alert" }, left) : null, unsaved) : null,
+    farFoot(some || again ? farPress("drop-on", again ? "Ligar de novo" : "Ligar", () => farDropOn(day), "act") : farPress("drop-connect", "Conectar um celular", farToPanel, "act"),
+      some || again ? el("p", {}, day ? `Até ${farDay(`${day}T12:00`)}, também se o PC reiniciar.` : "Só hoje: desliga à meia-noite.") : null, some || left ? farManage() : null)];
+}
+
+farDrop.addEventListener("toggle", e => { if (e.newState !== "closed" || farDropped()) return; clearInterval(farTick); farUnstill(); const a = document.activeElement; if (!a || a === document.body || farDrop.contains(a)) farLightBack(); });
+// the keyboard leaving it closes it too, and the arrows do not walk the shelves behind it
+farDrop.addEventListener("focusout", e => { const to = e.relatedTarget; if (to && !farDrop.contains(to) && !to.classList.contains("light")) farDrop.hidePopover(); });
+farDrop.addEventListener("keydown", e => { if (e.key.startsWith("Arrow")) e.stopPropagation(); });
+addEventListener("resize", () => { if (!farDropped()) return; if (at) farDrop.hidePopover(); else requestAnimationFrame(() => requestAnimationFrame(farDropPlace)); });
