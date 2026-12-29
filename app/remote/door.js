@@ -64,7 +64,7 @@ const VIEWS = {
     el("button", { className: "big", disabled: busy }, "Usar a frase")) : null],
   out: info => [sign(ended ? "A sessão terminou" : "Entrar no Lume"),
     ended ? el("p", {}, left() ? "O que você escolheu e não salvou continua aqui. Entre de novo para seguir de onde parou."
-      : "Isso pode acontecer quando o acesso é desligado e ligado de novo no PC. Entre outra vez para seguir de onde parou.")
+      : "Ela termina depois de uma hora sem uso, ou quando o acesso é desligado no PC. Entre de novo para seguir de onde parou.")
       : el("p", {}, "Só você entra: o aparelho confirma que é você."),
     info.how === "phrase" ? form(() => run(() => gate.signIn(kept.phrase || "")),
       field("Sua frase", { name: "phrase", type: "password", autocomplete: "current-password" }), act("Entrar"))
