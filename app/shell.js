@@ -101,7 +101,7 @@ function update(s) {
   if (step === "wrong") wants = false; if (step === "ready" && wants) { wants = false; app.update("go"); }
   up.title.textContent = version ? `Lume ${version}` : "Atualização"; up.says.textContent = { none: `A ${have}, que você usa, é a versão mais nova.`, looking: "Procurando uma versão nova…", there: how, fetching: "Baixando a versão nova…", ready: how, installing: WIN ? "Fechando para atualizar…" : "Digite a sua senha na janela do Ubuntu. O Lume fecha e abre de novo sozinho.", wrong: s.why }[step];
   up.bar.hidden = step !== "fetching"; up.bar.value = s.percent || 0; fill(up.news, ...(s.news || []).map(t => el("li", {}, t))); up.news.hidden = !s.news?.length; up.auto.checked = s.auto; up.page.hidden = !version && step !== "wrong";
-  const busy = wants || step === "installing"; up.act.hidden = ["none", "looking"].includes(step); up.act.disabled = busy; up.act.textContent = step === "wrong" ? "Tentar de novo" : busy ? "Atualizando…" : "Atualizar agora"; up.later.textContent = version && !busy && step !== "wrong" ? "Depois" : "Fechar";
+  const busy = wants || step === "installing"; up.act.hidden = ["none", "looking"].includes(step); up.act.disabled = busy; up.act.textContent = step === "wrong" ? "Tentar de novo" : busy ? "Atualizando…" : "Atualizar agora"; up.later.disabled = step === "installing"; $("#update").closedBy = step === "installing" ? "none" : "closerequest"; /* the app is about to end: nothing is begun that would be lost */ up.later.textContent = version && !busy && step !== "wrong" ? "Depois" : "Fechar";
 }
 
 // Where a notice leads: the page, open; the main page of its project; or, for words alone, the list of notices.

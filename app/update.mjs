@@ -13,9 +13,10 @@ const older = (a, b) => { const [x, y] = [a, b].map(v => v.split(".").map(Number
 const hashOf = async file => { const h = createHash("sha256"); try { for await (const b of fs.createReadStream(file)) h.update(b); return h.digest("hex"); } catch { return ""; } };
 
 // On Windows the installer waits for the app to end, and opens the new one when `again`. On Ubuntu the system asks for the password, the package
-// ends the app (see assets/leave.sh), and the shell, which goes on without it, opens the new one. Another program may be holding the packages: apt waits for it.
+// ends the app (see assets/leave.sh), and the shell, which goes on without it, opens the new one, or the one of before when apt failed. 126: the person
+// closed the box of the password. Another program may be holding the packages: apt waits for it.
 export function put(file, again = true, exe = process.execPath) {
-  const [name, args] = WINDOWS ? [file, ["--updated", "/S", ...(again ? ["--force-run"] : [])]] : ["/bin/sh", ["-c", 'pkexec /usr/bin/apt-get install -y -o DPkg::Lock::Timeout=60 "$1" || exit; exec "$2"', "lume", file, exe]];
+  const [name, args] = WINDOWS ? [file, ["--updated", "/S", ...(again ? ["--force-run"] : [])]] : ["/bin/sh", ["-c", 'pkexec /usr/bin/apt-get install -y -o DPkg::Lock::Timeout=60 "$1"; [ $? = 126 ] && exit 126; exec "$2"', "lume", file, exe]];
   const p = spawn(name, args, { detached: true, stdio: "ignore" }); p.unref(); return p;
 }
 
@@ -27,7 +28,7 @@ export function updates({ version, dir, auto, fetch, tell, quit, start = put }) 
 
   async function look() {
     if (["looking", "fetching", "installing"].includes(now.step)) return; if (!last) set({ step: "looking" }); // what was found stays in sight
-    try { const r = await fetch("https://api.github.com/repos/Casadororo/lume/releases/latest"); if (!r.ok) throw new Error(r.status); heard(await r.json()); } catch { if (now.step === "looking") wrong("O GitHub não respondeu. Confira a internet e tente de novo."); }
+    try { const r = await fetch("https://api.github.com/repos/Casadororo/lume/releases/latest", { signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error(r.status); heard(await r.json()); } catch { if (now.step === "looking") wrong("O GitHub não respondeu. Confira a internet e tente de novo."); }
   }
   function heard(r) {
     if (["fetching", "installing"].includes(now.step)) return; const v = /^v(\d+\.\d+\.\d+)$/.exec(r?.tag_name)?.[1], a = r?.assets?.find(x => x.name === FILE), hash = /^sha256:([0-9a-f]{64})$/.exec(a?.digest)?.[1];
@@ -51,7 +52,10 @@ export function updates({ version, dir, auto, fetch, tell, quit, start = put }) 
   async function go() {
     if (["none", "wrong"].includes(now.step) && !last) return look(); if (["there", "wrong"].includes(now.step)) return bring(); if (now.step !== "ready") return;
     set({ step: "installing" }); if (await hashOf(file()) !== last.hash) return bring();
-    const p = start(file()); p.once("error", () => wrong("Não consegui abrir o instalador da versão nova.")); if (WINDOWS) p.once("spawn", quit); else p.once("exit", n => (n === 126 ? set({ step: "ready" }) : wrong("O Ubuntu não instalou a versão nova."))); // 126: the person closed the box of the password
+    const shut = () => wrong("Não consegui abrir o instalador da versão nova."); let p; try { p = start(file()); } catch { shut(); return; } // what the system refuses is thrown, or comes as an error
+    p.once("error", shut); if (WINDOWS) p.once("spawn", quit); else p.once("exit", n => (n === 126 ? set({ step: "ready" }) : wrong("O Ubuntu não instalou a versão nova.")));
   }
-  return { look, heard, go, state, turned: () => { if (auto() && now.step === "there") bring(); else tell(state()); }, quitting: () => { if (WINDOWS && now.step === "ready" && auto()) start(file(), false).once("error", () => {}); } };
+  // The app is ending, so nothing here may wait.
+  function quitting() { if (WINDOWS && now.step === "ready" && auto()) try { if (createHash("sha256").update(fs.readFileSync(file())).digest("hex") === last.hash) start(file(), false).once("error", () => {}); } catch { /* the next time */ } }
+  return { look, heard, go, state, quitting, turned: () => { if (auto() && now.step === "there") bring(); else tell(state()); } };
 }
