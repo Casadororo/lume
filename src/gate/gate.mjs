@@ -523,7 +523,7 @@ export function openGate(options) {
     log: n => log.last(n),
     state: () => ({
       on: on !== null, host: on?.host ?? null, until: on?.until ?? null,
-      origin: on?.origin ?? null, pages: on?.pagesOrigin ?? null, problem: vault.problem, older: vault.older, renewed: vault.renewed,
+      since: on ? chosen()?.since ?? null : null, origin: on?.origin ?? null, pages: on?.pagesOrigin ?? null, problem: vault.problem, older: vault.older, renewed: vault.renewed,
       unread: vault.unread, gone: vault.gone, unsaved: vault.owed,
       stays: !today && !!vault.data.on, last: vault.data.host ?? null,
       waiting: waiting && { why: waiting, host: chosen().host, until: chosen().until },

@@ -108,7 +108,7 @@ export function openAccess({ file, mark, seal, unseal, ports = PORTS, files, ser
     sign: () => { const { on, until, stays } = gate.state(); return on ? { until, again: stays } : null; },
     state() {
       const s = gate.state(), there = new Set(gate.sessions().filter(x => x.there).map(x => x.device)), { stage, code, words, id, name, until, why, from, phrase } = pairing || {};
-      return { on: s.on, until: s.until, again: s.on && s.stays, host: s.host || s.last || "", address: s.origin, problem: !!s.problem, older: s.older, gone: s.gone, renewed: s.renewed, unread: s.unread, unsaved: s.unsaved, waiting: s.waiting && { ...s.waiting, again: s.stays }, days: MOST_DAYS,
+      return { on: s.on, since: s.since, until: s.until, again: s.on && s.stays, host: s.host || s.last || "", address: s.origin, problem: !!s.problem, older: s.older, gone: s.gone, renewed: s.renewed, unread: s.unread, unsaved: s.unsaved, waiting: s.waiting && { ...s.waiting, again: s.stays }, days: MOST_DAYS,
         pairing: pairing && { stage, code, words, id, name, until, why, from, phrase },
         devices: gate.devices().map(d => ({ id: d.id, name: d.name, say: d.levels.includes("say"), how: d.how, since: d.since, last: d.last, blocked: d.blocked, there: there.has(d.id) })),
         log: gate.log(60).reverse(), commands: commands(ports) };

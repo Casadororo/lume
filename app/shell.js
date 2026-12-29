@@ -73,8 +73,8 @@ function rail() {
   const row = (p, name) => el("button", { "aria-current": project === p ? "page" : null, onclick: () => { project = p; shown = ""; view = ""; draw(); $("#home").scrollTop = 0; } }, name, news(p) ? el("span", { className: "count", title: "Para você ver ou responder" }, String(news(p))) : null);
   fill($("#top"), el("h1", {}, "Lume"), el("nav", { "aria-label": "Projetos" }, ...(names.length > 1 ? [row("", "Todos"), ...names.map(p => row(p, p))] : [])),
     sides.length > 1 ? el("div", { className: "sides", role: "group", "aria-label": "O que mostrar" }, ...sides) : null,
-    farSign(),
     newer?.version ? el("button", { className: "bare", onclick: () => settingsOpen("update") }, `Atualizar para a ${newer.version}`) : null,
+    farSign(),
     home.folder ? newsButton() : null,
     tool("gear", "Configurações", () => settingsOpen())); fitTop();
 }
@@ -202,10 +202,10 @@ function bar() {
   const d = current(); if (!d) return;
   const last = d.versions.at(-1).n;
   fill($("#bar"), el("button", { className: "bare home", onclick: leave }, icon("left"), el("span", {}, sight() === "main" ? "Principal" : "Todas as entregas")),
-    el("h2", { title: d.main ? d.title : d.text }, at.name || d.versions.find(v => v.n === at.n)?.title || d.title), farSign(),
+    el("h2", { title: d.main ? d.title : d.text }, at.name || d.versions.find(v => v.n === at.n)?.title || d.title),
     last > known && !d.main ? el("button", { className: "came", title: "Abrir. A página que você está lendo só muda quando você clicar", onclick: () => enter(d, last) }, `Chegou a versão ${last}`) : null,
     d.versions.length > 1 && !d.main ? el("select", { "aria-label": "Versão", onchange: e => enter(d, +e.target.value) }, ...[...d.versions].reverse().map(v => el("option", { value: v.n, selected: v.n === at.n }, `Versão ${v.n}${v.n === last ? " (atual)" : ""}, ${when(v.at)}`))) : null,
-    page.back ? tool("back", "Voltar à página anterior", () => app.back()) : null, tool("again", "Recarregar a página", () => { $("#stage").replaceChildren(); place(); app.again(); }), tool("folder", "Abrir a pasta desta versão", () => app.show(at)), newsButton(),
+    page.back ? tool("back", "Voltar à página anterior", () => app.back()) : null, tool("again", "Recarregar a página", () => { $("#stage").replaceChildren(); place(); app.again(); }), tool("folder", "Abrir a pasta desta versão", () => app.show(at)), farSign(), newsButton(),
     d.run && at.n === last ? el("button", { className: "act", title: d.run, onclick: () => run(d) }, "Executar") : null, at.n === last && owes(d) ? done(d, leave) : null, ...(d.main ? [] : (d.older || []).filter(x => x.n !== at.n)).map(x => el("button", { className: "older", title: `${left(x)}. Abrir`, onclick: () => enter(d, x.n) }, left(x))),
     el("button", { "aria-pressed": String(!wide), onclick: () => { wide = !wide; $("#room").classList.toggle("wide", wide); bar(); } }, wide ? "Mostrar comentários" : "Esconder comentários")); fitBar();
 }

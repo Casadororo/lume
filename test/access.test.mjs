@@ -64,6 +64,12 @@ test("only the choice of a day brings it back after a restart, until that day, a
   await a.turnOn({ host: "localhost" }); await a.gate.close(); assert.equal(await kit.make().resume(), false);
 });
 
+test("since when it is on: since it was turned on, also after a restart of a day that was chosen", async t => {
+  const kit = setUp(t); let a = kit.make(); assert.equal(a.state().since, null); await a.turnOn({ host: "localhost" }); assert.equal(a.state().since, NOON);
+  kit.clock.at = NOON + HOUR; assert.equal(a.state().since, NOON); await a.turnOff(); assert.equal(a.state().since, null); await a.turnOn({ host: "localhost" }); assert.equal(a.state().since, NOON + HOUR, "a new beginning");
+  await a.turnOff(); await a.turnOn({ host: "localhost", day: "2027-01-03" }); a.close(); kit.clock.at = NOON + 3 * HOUR; a = kit.make(); assert.equal(await a.resume(), true); assert.equal(a.state().since, NOON + HOUR);
+});
+
 test("what brings it back is sealed, and the file of an older Lume is taken away and is in nobody's way", async t => {
   const kit = setUp(t); let a = kit.make(); await a.turnOn({ host: "localhost" }); await a.gate.close();
   assert.ok(!fs.readFileSync(path.join(kit.dir, "acesso"), "latin1").includes("localhost"));

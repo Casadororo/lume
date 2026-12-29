@@ -97,8 +97,12 @@ O Lume acha o nome do PC e liga o Tailscale Serve sozinho, só nas suas duas por
 Uma ligação de outro programa nessas portas não é tocada, e com o Funnel aberto nelas o acesso não liga. Para um notebook, ou com outro nome,
 o endereço e os comandos estão em **Fazer à mão**.
 
-Enquanto está ligado, o alto da janela e o menu do ícone ao lado do relógio avisam, com **Desligar agora**, que encerra todos na hora.
-Numa janela estreita fica só a luz verde: clique nela e o botão está no painel.
+No alto da janela, e ao lado do título de uma página aberta, há uma luz pequena: cinza com o acesso desligado, verde com ele ligado, e um
+triângulo âmbar quando o celular não chega, quando o acesso está fechado por enquanto ou quando o Lume o desligou. Um clique nela não muda
+nada: abre um quadro que diz há quanto tempo está ligado, até quando fica e quais aparelhos o usam, os abertos agora primeiro. Dali saem
+**Desligar o acesso**, que encerra todos na hora, e **Gerenciar aparelhos**, que abre o painel. Desligado o acesso, o quadro continua ali,
+com **Ligar de novo** até o mesmo dia de antes; se o Tailscale pedir algo, o painel abre no que falta. Com uma página aberta, ela fica parada
+por baixo do quadro e volta como estava quando ele fecha. O menu do ícone ao lado do relógio também avisa, com **Desligar agora**.
 Um aparelho que só olha também pode marcar coisas como vistas.
 O aparelho pede a digital uma vez e volta sozinho depois de apagar a tela, perder a rede, fechar o Lume no celular ou o PC reiniciar (com uma
 data). Pede de novo depois de uma hora sem uso, a cada doze horas, se você desligar e ligar o acesso, ou depois de tocar em **Sair**. A digital
