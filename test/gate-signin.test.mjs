@@ -382,6 +382,102 @@ test("a session ends after 12 hours, and its stream with it", async t => {
   assert.equal((await device.call("GET", "/api/all")).status, 401);
 });
 
+// ---- a device that stays in
+
+const back = async (device, { nonce, text } = {}) => {
+  nonce ??= await device.nonce();
+  const done = await device.post("/gate/back", { device: device.id, nonce, sig: device.sign(text?.(nonce) ?? device.text("back", device.id, nonce)) });
+  if (done.status === 200) device.token = done.json.token;
+  return done;
+};
+const long = (kit, more = {}) => kit.gate.start({ host: "localhost", until: kit.clock.at + 10 * 24 * HOUR, wait: true, ...more });
+
+test("with stay a session does not end by the clock, only with the access", async t => {
+  const kit = await setUp(t, { stay: true }), all = () => device.call("GET", "/api/all"); await kit.gate.stop(); await long(kit);
+  const device = await signedIn(kit), stream = streamOf(device);
+  for (let i = 0; i < 9; i++) { kit.clock.at += 24 * HOUR; assert.equal((await all()).status, 200, `day ${i}, and nobody touched it`); }
+  assert.equal(stream.ended, false);
+  kit.clock.at += 25 * HOUR;
+  await until(() => stream.ended);
+  assert.equal(kit.gate.state().on, false);
+});
+
+test("with stay a device comes back by its key, also after the PC began anew, and tells the PC who is there", async t => {
+  const kit = await setUp(t, { stay: true }), device = await signedIn(kit), first = device.token;
+  assert.equal((await back(device)).status, 200);
+  assert.notEqual(device.token, first);
+  assert.equal((await device.call("GET", "/api/all")).status, 200);
+  await kit.gate.close();
+  kit.gate = kit.make();
+  await kit.gate.resume();
+  assert.equal((await device.call("GET", "/api/all")).status, 401, "the old session is gone");
+  assert.equal((await back(device)).status, 200);
+  assert.equal((await device.call("GET", "/api/all")).status, 200);
+  assert.deepEqual(kit.gate.sessions().map(s => s.there), [true]);
+  kit.clock.at += 2 * MINUTE;
+  assert.deepEqual(kit.gate.sessions().map(s => s.there), [false], "its page is gone");
+  const stream = streamOf(device);
+  await until(() => stream.lines.length);
+  assert.deepEqual(kit.gate.sessions().map(s => s.there), [true]);
+  assert.ok(kit.gate.log(50).some(l => l.what === "enter" && l.result === "back"));
+});
+
+test("a device does not come back without the person: never been in, left, turned off, removed, another key, another text, twice", async t => {
+  const kit = await setUp(t, { stay: true }), device = new Device(kit);
+  await device.pair();
+  assert.equal((await back(device)).status, 401, "let in at the PC, but the person never proved to be there");
+  await device.enter();
+  const nonce = await device.nonce();
+  assert.equal((await back(device, { nonce })).status, 200);
+  assert.equal((await back(device, { nonce })).status, 401, "once is once");
+  assert.equal((await back(device, { text: n => device.text("enter", device.id, n) })).status, 401, "the text of signing in");
+  const other = new Device(kit); other.id = device.id;
+  assert.equal((await back(other)).status, 401, "another key");
+  assert.equal((await device.post("/gate/enter", { device: device.id, nonce: await device.nonce(), sig: "x" })).status, 401);
+  assert.equal((await back(device)).status, 200);
+  assert.equal((await device.call("POST", "/gate/leave", { body: {} })).status, 204);
+  assert.equal((await back(device)).status, 401, "it left");
+  await device.enter();
+  await kit.gate.stop();
+  await long(kit);
+  assert.equal((await back(device)).status, 401, "turned off and on again");
+  await device.enter();
+  assert.equal((await back(device)).status, 200);
+  kit.gate.setLevels(device.id, ["read"]);
+  assert.deepEqual((await back(device)).json.levels, ["read"], "with what it may do now");
+  kit.gate.remove(device.id);
+  assert.equal((await back(device)).status, 401, "removed");
+});
+
+test("with stay, leaving ends every session of the device, also one that comes back meanwhile, and not that of another", async t => {
+  const kit = await setUp(t, { stay: true }), a = await signedIn(kit), other = await signedIn(kit), tokens = [a.token];
+  for (let i = 0; i < 2; i++) { await back(a); tokens.push(a.token); }
+  await Promise.all([a.call("POST", "/gate/leave", { body: {} }), back(a), back(a)]);
+  for (const token of [...tokens, a.token]) assert.equal((await kit.call("GET", "/api/all", { token })).status, 401);
+  assert.equal((await back(a)).status, 401);
+  assert.equal((await other.call("GET", "/api/all")).status, 200);
+});
+
+test("quit is leaving without a session: only by the key, once, and with its own text", async t => {
+  const kit = await setUp(t, { stay: true }), device = await signedIn(kit), { token } = device;
+  const quit = async (d, nonce, purpose = "quit") => (await device.post("/gate/quit", { device: device.id, nonce, sig: d.sign(d.text(purpose, device.id, nonce)) })).status;
+  assert.equal(await quit(new Device(kit), await device.nonce()), 401);
+  assert.equal(await quit(device, await device.nonce(), "back"), 401);
+  assert.equal((await kit.call("GET", "/api/all", { token })).status, 200);
+  const nonce = await device.nonce();
+  assert.equal(await quit(device, nonce), 200);
+  assert.equal((await kit.call("GET", "/api/all", { token })).status, 401);
+  assert.equal((await back(device)).status, 401);
+  await device.enter();
+  assert.equal(await quit(device, nonce), 401, "once is once");
+  assert.equal((await back(device)).status, 200);
+});
+
+test("without stay nobody comes back by the key alone", async t => {
+  const kit = await setUp(t), device = await signedIn(kit);
+  assert.equal((await back(device)).status, 401);
+});
+
 test("leaving ends the session, and endAll every one", async t => {
   const kit = await setUp(t), a = await signedIn(kit), b = await signedIn(kit);
   assert.equal((await a.call("POST", "/gate/leave", { body: {} })).status, 204);

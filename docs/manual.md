@@ -73,7 +73,10 @@ o endereço e os comandos estão em **Fazer à mão**.
 Enquanto está ligado, o alto da janela e o menu do ícone ao lado do relógio avisam, com **Desligar agora**, que encerra todos na hora.
 Numa janela estreita fica só a luz verde: clique nela e o botão está no painel.
 Um aparelho que só olha também pode marcar coisas como vistas.
-Enquanto a sessão está aberta, quem estiver com o aparelho na mão pode comentar. Ela se encerra com 5 minutos de tela apagada ou em outro app.
+O aparelho pede a digital uma vez e continua dentro enquanto o acesso estiver ligado, também depois de horas parado, de fechar o Lume no celular
+ou de o PC reiniciar (com uma data). Pede de novo se você desligar e ligar o acesso, ou tocar em **Sair**, que vale para todas as
+abas do aparelho (sem rede, o PC só fica sabendo quando o aparelho falar com ele de novo). Por isso, quem estiver com o aparelho
+desbloqueado na mão entra no Lume e pode comentar, se ele tiver essa permissão: se perder o celular, remova-o no PC ou desligue o acesso.
 
 Ao desligar, no fim do prazo, ou ao sair com **Só hoje**, o Lume desfaz no Tailscale as ligações que levavam até ele. Com uma
 data elas ficam, mesmo com o Lume fechado, para ele poder voltar depois de reiniciar. Se outro programa estiver com a porta do Lume, ele as tira

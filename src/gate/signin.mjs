@@ -110,8 +110,12 @@ async function stretched(phrase, salt) {
   return stretch(phrase.normalize("NFKC"), Buffer.from(salt, "base64url"), 32, cost);
 }
 
-/** `place()` → { origin, rpId }. `ended(session)` is called for each session that ends. */
-export function openSignIn({ app, vault, log, now, steady, place, levels, passkeyOnly, changed, asks, ended }) {
+/**
+ * `term()`: null, or what names the time for which the access was turned on. With it a session does not end by the clock, and a
+ * device in which the person proved to be there comes back by its key alone (`comeBack`) while that name is the same: also when its page was
+ * closed or the PC began anew. Turned off and on again is another one, and the person is asked for once more.
+ * `place()` → { origin, rpId }. `ended(session)` is called for each session that ends. */
+export function openSignIn({ app, vault, log, now, steady, place, levels, passkeyOnly, changed, asks, ended, term = () => null }) {
   const sessions = new Map();   // hash of the token -> session
   const buckets = new Map();    // device id -> Bucket
   const waits = new Map();      // device id -> when the next phrase may be tried
@@ -311,6 +315,17 @@ export function openSignIn({ app, vault, log, now, steady, place, levels, passke
     return openSession(id);
   }
 
+  /** The device alone, without the person. It may do what the PC allows it now. `leave`, `quit` or a new term ends it; fewer rights do not. */
+  function comeBack({ device: id, nonce, sig }) {
+    const device = typeof id === "string" ? find(id) : undefined;
+    const right = signedBy(device?.key ?? nobody, text("back", id, nonce), sig);
+    if (!freshNonce(id, nonce) || !right || !device) throw failed("enter");
+    usedNonces.set(nonce, steady() + NONCE);
+    // The key was right, so this is no failure of a stranger: it is only asked for the person again.
+    if (term() === null || device.stays !== term() || device.wrong >= PHRASE_TRIES) throw no();
+    return openSession(id, "back");
+  }
+
   function provePasskey(device, passkey, signed) {
     try {
       const { origin, rpId } = place();
@@ -351,22 +366,51 @@ export function openSignIn({ app, vault, log, now, steady, place, levels, passke
 
   // ---- sessions
 
-  function openSession(id) {
-    const device = change(id, d => { d.last = now(); return d; });
+  function openSession(id, how = "ok") {
+    const device = change(id, d => {
+      d.last = now();
+      if (term() !== null) d.stays = term();
+      return d;
+    });
     const mine = [...sessions.values()].filter(s => s.device === id);
-    if (mine.length >= MAX_SESSIONS) end(mine[0]);
+    if (mine.length >= MAX_SESSIONS) end(mine.find(s => !s.streams?.size) ?? mine[0]); // first one whose page is gone
     const token = random();
     const session = {
       id: random(12), key: hash(token).toString("hex"), device: id, name: device.name,
       since: now(), last: now(), begun: steady(), touched: steady(), proofs: new Map(), abort: new AbortController(),
     };
     sessions.set(session.key, session);
-    log.add(device.name, "enter");
+    log.add(device.name, "enter", how);
     changed();
-    return { token, name: device.name, levels: rights(session), how: device.how, idle: IDLE };
+    return { token, name: device.name, levels: rights(session), how: device.how, idle: IDLE, stays: term() !== null };
   }
 
-  const over = s => steady() - s.touched >= IDLE || steady() - s.begun >= LONGEST || !find(s.device);
+  const late = s => term() === null && (steady() - s.touched >= IDLE || steady() - s.begun >= LONGEST);
+  const over = s => late(s) || !find(s.device);
+
+  /**
+   * The person goes. Where devices stay in, all that is open on this device ends, in every tab, and it does not come back without them.
+   * Otherwise only this session does: the others end by the clock.
+   */
+  function leave(session) {
+    if (term() === null) return end(session, "left");
+    leaveAll(session.device);
+  }
+
+  function leaveAll(id) {
+    if (find(id)?.stays !== undefined) change(id, d => { delete d.stays; }, { takes: true });
+    for (const s of [...sessions.values()]) if (s.device === id) end(s, "left");
+  }
+
+  /** The same without a session, by the key of the device: for a "Leave" that did not arrive when it was pressed. */
+  function quit({ device: id, nonce, sig }) {
+    const device = typeof id === "string" ? find(id) : undefined;
+    const right = signedBy(device?.key ?? nobody, text("quit", id, nonce), sig);
+    if (!freshNonce(id, nonce) || !right || !device) throw failed("enter");
+    usedNonces.set(nonce, steady() + NONCE);
+    leaveAll(id);
+    return {};
+  }
 
   function end(session, why = "ended") {
     if (!sessions.delete(session.key)) return;
@@ -481,12 +525,13 @@ export function openSignIn({ app, vault, log, now, steady, place, levels, passke
   }
 
   return {
-    pair, takeCode, answer, wait, enrol, begin, enter, sessionOf, alive, rights, end, endAll, sweep, shutDown,
+    pair, takeCode, answer, wait, enrol, begin, enter, comeBack, quit, leave, sessionOf, alive, rights, end, endAll, sweep, shutDown,
     askProof, takeProof, remove, setLevels, unblock,
     unpair() { pairing = null; changed(); },
     devices: () => vault.data.devices.map(seen),
     sessions: () => [...sessions.values()].filter(s => !over(s)).map(s => ({
       id: s.id, device: s.device, name: s.name, since: s.since, last: s.last,
+      there: !!s.streams?.size || steady() - s.touched < MINUTE, // its page is open, or was used a moment ago
     })),
     live: () => [...sessions.values()].filter(alive),
   };

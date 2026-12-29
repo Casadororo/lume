@@ -47,9 +47,9 @@ function played(store, seen, changed) {
 }
 
 // root: a test folder. store: what is shown. Gives the running gate, and what it takes to let a device in.
-export async function start({ root, store, port = 0, pagesPort = 0, seen = {}, yes = true, now }) {
+export async function start({ root, store, port = 0, pagesPort = 0, seen = {}, yes = true, now, stay = false }) {
   const plain = s => Buffer.from(s), back = b => b.toString();
-  const gate = openGate({ app: "lume", file: path.join(root, "gate.json"), port, levels: ["read", "say"], seal: plain, unseal: back, now });
+  const gate = openGate({ app: "lume", file: path.join(root, "gate.json"), port, levels: ["read", "say"], seal: plain, unseal: back, now, stay });
   const problems = []; gate.on("problem", e => problems.push(e)); const view = client({ store: () => store });
   const changed = () => gate.push("changed", null, { level: "read" });
   gate.files(view.files); gate.pages({ port: pagesPort, serve: view.serve }); answerCalls(gate, played(store, seen, changed), view.addressOf); if (yes) gate.on("asks", x => setTimeout(() => gate.answer(x.id, true), yes === true ? 1200 : yes));

@@ -17,6 +17,7 @@ const gate = openGate({
   levels: ["read", "say"],   // every level that exists; each one is granted by itself, none contains another
   passkeyOnly: ["decide"],   // levels that a device with a phrase never has (this is the default)
   now, run,                  // only for tests: the clock on the wall and the one that only goes forward, () => milliseconds
+  stay: false,               // true: a device stays in while the access is on, see `What it protects`
   tick, again,               // only for tests: milliseconds between two looks at what is on (5000), and between two tries of what waits (60000)
 });
 ```
@@ -53,14 +54,14 @@ Running:
   `unread`: that is because the disk did not give one of them. `older`: because the list is from before the last change of a device, a right or the choice.
   `gone`: because there is no list, but `mark` is there. When the list comes back it opens again; or the person begins with an empty one, by `reset`. When neither file is there it is a first start, and no problem.
   `gate.reset()` begins with no device and keeps the list of before as `.broken`; a list from before it opens nothing any more. It throws when the disk refuses, and both files are as they were.
-  `unsaved`: a removal, a right less or "off" counts here already, but the disk has not taken it, or the list cannot be read. It is tried again every five seconds and by `close`, and could come back if the app ended now; tell the person.
+  `unsaved`: a removal, a right less, a `leave` or "off" counts here already, but the disk has not taken it, or the list cannot be read. It is tried again every five seconds and by `close`, and could come back if the app ended now; tell the person.
   `renewed`: `mark` was gone or empty beside a sound list, and was written anew when the gate opened; tell the person.
 - `gate.pair({ name, levels, phrase })` → `{ code, until }`. `gate.on("asks", ({ id, name, words }) => …)`, `gate.answer(id, true | false)`,
   `gate.unpair()`. `words` are six digits: the person compares them with the ones on the device.
   `name` is made plain: at most 40 letters, digits, spaces and `- _ . ' +`; a word with letters of two alphabets, or of one that is written from right to left,
   becomes `?`; a name that is there already, or looks like one, gets a number behind it.
 - `gate.devices()`, `gate.remove(id)`, `gate.setLevels(id, levels)`, `gate.unblock(id)` (after ten wrong phrases), `gate.sessions()`,
-  `gate.endAll()` (also a sign-in that is still being checked), `gate.log(n)`, `gate.push(what, data, { level })`.
+  `gate.endAll()` (also a sign-in that is still being checked; with `stay` the devices come back by themselves at once), `gate.log(n)`, `gate.push(what, data, { level })`.
 - Only what gives a right waits for the disk: a new device, a level more, a choice that stays. It throws when the disk refuses. Everything else counts at once and is written when it can be.
 - `gate.on("change" | "asks" | "problem", fn)` → a function that takes it off again.
 
@@ -77,6 +78,7 @@ await gate.start({ app: "lume", ask });
 | `"new"` | this browser is not paired | code and name, then `pair(code, name)` |
 | `"waiting"` | the PC has to say yes; `info.words` is on both screens | the words, large |
 | `"enrol"` | the PC said yes; `info.phrase` tells whether a phrase is allowed | a button that calls `enrol()`, or a field and `enrol(phrase)` |
+| `"again"` | only with `stay`: it comes back by itself, as soon as the page is seen | "coming back"; what was shown is off the screen |
 | `"out"` | paired, no session; `info.how` is `"passkey"` or `"phrase"` | a button that calls `signIn()`, or a field and `signIn(phrase)` |
 | `"in"` | signed in; `info.levels`, `info.name` | the app |
 | `"off"` | the PC does not answer; `info.was` is the state before | "off at the PC", a button that calls `look()` |
@@ -85,13 +87,14 @@ await gate.start({ app: "lume", ask });
   approved. `what` comes from the PC: compare it with what the person sees.
 - `pair(code, name)` resolves when the PC said yes. `enrol(phrase?)` and `signIn(phrase?)` resolve when done: after `enrol` with a phrase or `signIn` the state is `"in"`, after `enrol` with a passkey it is `"out"` and a second press signs in.
   Call `enrol`, `signIn` and an `api` that needs a proof from a click: some browsers show the passkey only then.
-- `api(method, path, body)` → the JSON, or null. `blob(path)` → Blob. The fresh proof is made inside.
+- `api(method, path, body, { signal, within })` → the JSON, or null. `within`: how many ms may pass without a byte of the answer (30000); after that the PC counts as not answering. `blob(path)` → Blob. The fresh proof is made inside.
 - `stream((what, data) => …)` → a function that stops it. It connects again by itself; `what` is `"open"` each time it is connected: read
   everything again then. When the PC ends the session (off, removed, too long), the state becomes `"out"` at once.
-- `leave()` ends the session. `look()` asks whether the PC answers. `forget()` removes key and pairing from this browser.
+- `leave()` ends the session; with `stay` all of this device, in every tab. When the PC does not hear it, the browser notes it and tells it later. `look()` asks whether the PC answers. `forget()` removes key and pairing from this browser.
 - `touch()`: the person is there. Presses and keys on the page count by themselves; what happens inside a frame does not.
-  The page signs itself out after 30 idle minutes, after 5 minutes hidden or asleep, and when the PC has not answered for 60 seconds.
+  Without `stay` the page signs itself out after 30 idle minutes, after 5 minutes hidden or asleep, and when the PC has not answered for 60 seconds.
   A request that no touch came before does not prolong the session, so a page that only refreshes itself still ends after 30 minutes.
+  With `stay` none of this ends it. After 60 seconds of silence it goes off the screen, and comes back by itself when the PC answers: state `"again"`, then `"in"`, or `"out"` when the person is wanted.
 - Errors are `GateError` with `code`, `status`, `retry` (seconds): `"no"` (not accepted; never says why), `"out"` (no session), `"level"`, `"wait"`,
   `"pc"` (go to the PC: `unblock`), `"off"`, `"proof"` (needs a passkey, and this device has a phrase), `"cancelled"`, `"short"` (a phrase needs 12 characters), `"missing"`, `"large"`, `"bad"`, `"failed"`, or the word of the app.
 
@@ -109,7 +112,9 @@ Device signatures are ECDSA P-256 with SHA-256, 64 bytes; the challenge of a pas
 | POST `wait` | `{ ticket }` → `{ state: "waiting" }` or `{ state: "yes", phrase }` | |
 | POST `enrol` | `{ ticket, sig, passkey: { client, object } }` or `{ ticket, sig, phrase }` → `{ device }` | `"enrol"`: ticket |
 | POST `begin` | `{ device }` → `{ nonce }` | |
-| POST `enter` | `{ device, nonce, sig, passkey: { id, client, auth, sig } }` or `{ …, phrase }` → `{ token, name, levels, how, idle }` | `"enter"`: device, nonce |
+| POST `enter` | `{ device, nonce, sig, passkey: { id, client, auth, sig } }` or `{ …, phrase }` → `{ token, name, levels, how, idle, stays }` | `"enter"`: device, nonce |
+| POST `back` | `{ device, nonce, sig }` → as `enter`; only with `stay`, else 401 | `"back"`: device, nonce |
+| POST `quit` | `{ device, nonce, sig }` → `{}`: `leave` without a session | `"quit"`: device, nonce |
 | POST `alive`, `leave` | `{}` → 204 | |
 | GET `stream` | → one `{ what, data }` per line; `beat` each 20 s; `out` is the last one, when the session ended at the PC | |
 | GET `here` | → 204, without a session | |
@@ -124,7 +129,11 @@ A route with `proof` answers 428 `{ error: "proof", nonce, what }`. The same req
 - Nothing is open without a session except the static files and the calls of pairing and signing in, and `here`.
 - A session needs the device key (made in the browser, cannot be exported, bound to name and port) and the person (passkey with fingerprint,
   face or PIN; or a phrase, when the PC allowed it). No cookies, no secret in an address, nothing kept by the browser's cache.
-- A session lasts 30 idle minutes and 12 hours at most, by a clock that only goes forward. `until` goes by the clock on the wall.
+- With `stay` the person is asked for once in each time the access is on. From then on the device key alone opens a session (`back`), also after the
+  page was closed or the PC began anew, until `until`, `stop`, `leave` at the device, or its removal. With other rights set at the PC it comes back with those. A `leave` that the PC could not hear
+  counts there only when that browser reaches it again. The price: whoever holds that device unlocked
+  is in. A phrase that was tried too often shuts this way too. A route with `proof` asks for the person each time all the same.
+- Without `stay` a session lasts 30 idle minutes and 12 hours at most, by a clock that only goes forward. `until` goes by the clock on the wall.
   Only that clock counts for everything that is slowed or runs out, but for `until`.
 - Many connections do not keep the owner out: above 200 without a request, the one that is quiet for the longest time is cut, never the newest.
   Above 1000 in all, the oldest request of nobody known is cut. A connection that says nothing is cut after 3 seconds.

@@ -30,7 +30,7 @@ async function begin(info, turn) {
   stop = gate.stream(what => { if (what === "open" || what === "changed") load().catch(() => {}); });
 }
 gate.onState((next, info = {}) => {
-  const from = state; state = next; const turn = ++mine; if (next === "out") meet();
+  const from = state; state = next; const turn = ++mine; if (next === "out" || next === "again") meet();
   // the network went for a moment: what was open is only covered, and stands there again when the PC answers
   if (next === "off" && from === "in") {
     if ($("#sheet").open) $("#sheet").close(); document.body.classList.add("away"); $("#door").hidden = false; door.draw(next, info); return;
@@ -43,7 +43,7 @@ gate.onState((next, info = {}) => {
   const wasIn = from === "in" || covered; if (wasIn) rest(); stop?.(); stop = null; if ($("#sheet").open) $("#sheet").close(); fill($("#sheet"));
   was = room.put() || was; $("#app").hidden = true; if (wasIn) { home.put(); empty(); forget(); $("#note").hidden = true; $("#note").textContent = ""; }
   if (next === "new") { was = null; if (begun) wipe(); forget_(); } // another device from here on, or the same one let in anew. The first call only says that nothing is known yet
-  $("#door").hidden = false; door.draw(next, info, { wasIn: wasIn && next === "out" && !leaving, waits: () => waits() || stored() });
+  $("#door").hidden = false; door.draw(next, info, { wasIn: wasIn && (next === "out" || next === "again") && !leaving, waits: () => waits() || stored() });
 }); begun = true;
 
 // The way back of the phone: from a delivery to the list. The address never says where one is.

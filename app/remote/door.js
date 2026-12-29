@@ -64,11 +64,12 @@ const VIEWS = {
     el("button", { className: "big", disabled: busy }, "Usar a frase")) : null],
   out: info => [sign(ended ? "A sessão terminou" : "Entrar no Lume"),
     ended ? el("p", {}, left() ? "O que você escolheu e não salvou continua aqui. Entre de novo para seguir de onde parou."
-      : "Ela termina depois de um tempo sem uso, ou quando alguém a encerra no PC. Entre de novo para seguir de onde parou.")
+      : "Isso pode acontecer quando o acesso é desligado e ligado de novo no PC. Entre outra vez para seguir de onde parou.")
       : el("p", {}, "Só você entra: o aparelho confirma que é você."),
     info.how === "phrase" ? form(() => run(() => gate.signIn(kept.phrase || "")),
       field("Sua frase", { name: "phrase", type: "password", autocomplete: "current-password" }), act("Entrar"))
       : form(() => run(() => gate.signIn(), { no: "O PC não aceitou este aparelho." }), act("Entrar"))],
+  again: () => [sign("Voltando ao Lume")], // it comes by itself, most times before this is seen (remote.css)
   off: () => [sign(navigator.onLine === false ? "Sem internet" : "O PC não responde"),
     el("p", {}, navigator.onLine === false ? "Este aparelho está sem rede. O Lume volta sozinho quando ela voltar."
       : "O acesso de fora pode estar desligado, o PC pode estar dormindo, ou o Tailscale deste aparelho está desconectado."),

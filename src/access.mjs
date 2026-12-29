@@ -28,7 +28,7 @@ export const commands = ports => ({ on: ports.map(p => `tailscale serve --bg --h
 // calls(gate): the calls of the app. changed(): what stands here is another now. localhost: only in a test.
 // mark: a second file, elsewhere on the disk, that tells an older list of devices from the last one (gate/README.md).
 export function openAccess({ file, mark, seal, unseal, ports = PORTS, files, serve, calls, changed, problem = () => {}, localhost = false, now = Date.now, run, again, tick }) {
-  const gate = openGate({ app: "lume", file, mark, seal, unseal, port: ports[0], levels: ["read", "say"], passkeyOnly: [], now, run, again, tick }); // run, again, tick: only for tests
+  const gate = openGate({ app: "lume", file, mark, seal, unseal, port: ports[0], levels: ["read", "say"], passkeyOnly: [], stay: true, now, run, again, tick }); // run, again, tick: only for tests
   gate.files(files); gate.pages({ port: ports[1], serve }); calls(gate);
   // A file in which an older Lume kept the choice: it is never read, and goes when it can.
   try { fs.rmSync(`${file}.escolha`, { force: true }); } catch (e) { problem(e); }
@@ -107,7 +107,7 @@ export function openAccess({ file, mark, seal, unseal, ports = PORTS, files, ser
     said: () => gate.push("changed", null, { level: "read" }),
     sign: () => { const { on, until, stays } = gate.state(); return on ? { until, again: stays } : null; },
     state() {
-      const s = gate.state(), there = new Set(gate.sessions().map(x => x.device)), { stage, code, words, id, name, until, why, from, phrase } = pairing || {};
+      const s = gate.state(), there = new Set(gate.sessions().filter(x => x.there).map(x => x.device)), { stage, code, words, id, name, until, why, from, phrase } = pairing || {};
       return { on: s.on, until: s.until, again: s.on && s.stays, host: s.host || s.last || "", address: s.origin, problem: !!s.problem, older: s.older, gone: s.gone, renewed: s.renewed, unread: s.unread, unsaved: s.unsaved, waiting: s.waiting && { ...s.waiting, again: s.stays }, days: MOST_DAYS,
         pairing: pairing && { stage, code, words, id, name, until, why, from, phrase },
         devices: gate.devices().map(d => ({ id: d.id, name: d.name, say: d.levels.includes("say"), how: d.how, since: d.since, last: d.last, blocked: d.blocked, there: there.has(d.id) })),

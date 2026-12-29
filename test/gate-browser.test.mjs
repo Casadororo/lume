@@ -200,6 +200,60 @@ test("in the browser: pair, passkey, sign in, call, bound proof, removal", {
   assert.deepEqual(browser.unexpected, []);
 });
 
+test("in the browser: a device that stays is there again by itself, and leaving is leaving", {
+  skip: BROWSER && GATE_PROFILE ? false : "BROWSER and GATE_PROFILE are not given", timeout: 200_000,
+}, async t => {
+  const kit = await setUp(t, { stay: true }, gate => { gate.route("POST", "/api/nothing", { level: "say" }, () => {}); gate.files({
+    "/": { type: "text/html; charset=utf-8", body: "<!doctype html><title>shell</title><script type=module src=/app.js></script>" },
+    "/app.js": { body: "import * as gate from '/gate.js'; globalThis.gate = gate; globalThis.seen = []; gate.onState(s => seen.push(s));"
+      + "globalThis.err = p => p.then(() => 'fine', e => e.code); globalThis.ready = gate.start({ app: 'lume' });" },
+  }); });
+  const { origin } = kit.gate.state(), { run, send } = await openBrowser(t), is = (what, ms = 10_000) => until(async () => await run("gate.state").catch(() => "") === what, ms);
+  await send("WebAuthn.enable");
+  const { authenticatorId } = await send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  const visit = async () => {
+    await send("Page.navigate", { url: `${origin}/` });
+    await until(() => run("Boolean(globalThis.ready)").catch(() => false), 10_000);
+  };
+  await visit();
+  const { code } = kit.gate.pair({ levels: ["read", "say"] });
+  await run(`globalThis.pairing = err(gate.pair("${code}", "Phone")); null`);
+  await until(() => kit.asked.length);
+  kit.gate.answer(kit.asked[0].id, true);
+  assert.equal(await run("pairing"), "fine");
+  assert.equal(await run("err(gate.enrol())"), "fine");
+  assert.equal(await run("err(gate.signIn())"), "fine");
+  // From here on no finger is there: whatever brings it back is not the person.
+  await send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
+  await visit();
+  await is("in");
+  assert.equal(await run("gate.api('POST', '/api/nothing', {}).then(x => String(x), e => e.code)"), "null", "an answer with nothing in it is an answer");
+  assert.ok(!(await run("seen")).includes("out"), "never asked");
+  // Hidden for days, asleep for days.
+  await run(`globalThis.shift = 0; const real = Date.now; Date.now = () => real() + shift; globalThis.cover = false; Object.defineProperty(document, "hidden", { get: () => cover });
+    globalThis.look = (h, hours = 0) => { shift += hours * 3600000; cover = h; document.dispatchEvent(new Event("visibilitychange")); }; look(true); look(false, 60); null`);
+  assert.equal(await run("gate.state"), "in");
+  assert.equal(await run("err(gate.api('GET', '/api/all'))"), "fine");
+  // The PC begins anew: gone for a moment, and there again without a press.
+  const port = Number(new URL(origin).port);
+  await run("globalThis.halt = gate.stream(() => {}); null");
+  await kit.gate.close();
+  await run("err(gate.api('GET', '/api/all'))");
+  await is("off");
+  kit.gate = kit.make({ port });
+  await kit.gate.resume();
+  await is("in", 15_000);
+  assert.equal(await run("err(gate.api('GET', '/api/all'))"), "fine");
+  assert.ok(!(await run("seen")).includes("out"), "never asked");
+  // The person leaves: then the finger is wanted again, also after a new visit.
+  await run("gate.leave()");
+  assert.equal(await run("gate.state"), "out");
+  await visit();
+  await is("out");
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  assert.equal(await run("gate.state"), "out");
+});
+
 /** A headless browser with one page, spoken to over CDP. It finds no other computer. */
 async function openBrowser(t) {
   const portFile = path.join(GATE_PROFILE, "DevToolsActivePort");

@@ -70,6 +70,8 @@ textarea::placeholder, input::placeholder { color: var(--soft); opacity: 1; }
 #door { height: 100%; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); padding: calc(var(--up) + 18px) var(--right) calc(var(--down) + 22px) var(--left); }
 body.away #app, body.away #room { display: none; } /* covered, not lost: the PC did not answer for a moment */
 .card { width: min(440px, 100%); margin: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-height: min(100%, 640px); align-content: end; }
+/* it comes back by itself, and is told only when that takes a moment */
+.card.again { animation: told .3s .6s both; } @keyframes told { from { opacity: 0; } }
 .card .brand { display: flex; align-items: center; gap: 12px; margin-bottom: auto; font-size: 1.2rem; font-stretch: 125%; padding-bottom: 22px; }
 .card .brand b { font-weight: 800; } .lamp { width: 44px; height: 44px; }
 .card p { font-size: 1.06rem; color: var(--soft); max-width: 46ch; } .card form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 6px; }

@@ -1,7 +1,7 @@
 // The gate: the only way from the owner's phone or laptop into this app. README.md beside this file has the contract.
 import fs from "node:fs";
 import path from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import {
   address, drop, forged, forwardClock, keep, listen, openLines, readBody, Refusal, refuse, send, sendJson, shellHeaders, stranger,
@@ -25,7 +25,7 @@ const CLIENT = fileURLToPath(new URL("./web/gate.js", import.meta.url));
 const MEANWHILE = "gate: it was turned off meanwhile";
 
 export function openGate(options) {
-  const { app, file, port, levels, seal, unseal, passkeyOnly = ["decide"], now = Date.now, tick = 5000, again = 60_000 } = options;
+  const { app, file, port, levels, seal, unseal, passkeyOnly = ["decide"], now = Date.now, tick = 5000, again = 60_000, stay = false } = options;
   const run = options.run ?? (() => performance.now());
   const steady = forwardClock(now, options.run);
   if (!/^[a-z]{2,20}$/.test(app)) throw new Error("gate: app");
@@ -60,6 +60,7 @@ export function openGate(options) {
   const door = openSignIn({
     app, vault, log, now, steady, levels, passkeyOnly,
     place: () => ({ origin: on.origin, rpId: on.host }),
+    term: () => (stay ? chosen()?.term ?? chosen()?.since ?? null : null), // an older list has no term
     changed: () => emit("change"),
     asks: who => emit("asks", who),
     ended(session) {
@@ -113,7 +114,7 @@ export function openGate(options) {
     if (second === port && port !== 0) throw new Error("gate: pages need a port of their own");
     pagesPort = second;
     pages = openPages({
-      serve, now: steady, problem,
+      serve, now: steady, problem, ...(stay && { longest: Infinity }), // with the session it was opened from
       place: () => ({ host: on.pagesHost, origin: on.pagesOrigin, shell: on.origin, login: on.login }),
     });
   }
@@ -166,7 +167,7 @@ export function openGate(options) {
     await before;
     if (turn !== turns) throw new Error(MEANWHILE);
     if (on) throw new Error("gate: it is on already");
-    const choice = { host, until, login: login?.trim().toLowerCase(), since: now() };
+    const choice = { host, until, login: login?.trim().toLowerCase(), since: now(), term: randomUUID() };
     // Until it is really on, the choice of before stays as it is.
     await openFor(choice, turn, () => {
       vault.save(data => { data.on = wait === true ? choice : null; data.host = host; }, { first: wait === true || !!vault.data.on, counts: true });
@@ -376,6 +377,8 @@ export function openGate(options) {
     "/gate/enrol": door.enrol,
     "/gate/begin": door.begin,
     "/gate/enter": door.enter,
+    "/gate/back": door.comeBack,
+    "/gate/quit": door.quit,
   };
 
   /** From here on a session is needed: without one, an address that exists and one that does not look the same. */
@@ -389,7 +392,7 @@ export function openGate(options) {
     const own = req.method === "POST" && at.path;
     if (own === "/gate/alive" || own === "/gate/leave") {
       await readBody(req);
-      if (own === "/gate/leave") door.end(session, "left");
+      if (own === "/gate/leave") door.leave(session);
       return sendJson(req, res, 204);
     }
 
@@ -484,9 +487,10 @@ export function openGate(options) {
     session.streams ??= new Set();
     if (session.streams.size >= MAX_STREAMS) session.streams.values().next().value.destroy();
     session.streams.add(res);
-    res.on("close", () => session.streams.delete(res));
+    res.on("close", () => { session.streams.delete(res); if (stay) emit("change"); });
     openLines(res);
     line(session, { what: "open" }, [res]);
+    if (stay) emit("change"); // who is there is another now
   }
 
   function line(session, message, streams = session.streams ?? []) {

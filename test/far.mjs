@@ -118,28 +118,28 @@ async function letIn(pc, page, address, name, say) {
   // allowed more at the PC, it has it after signing in again
   await pc.allow("Notebook", true); await laptop.tap("Páginas"); await laptop.tap("Este aparelho"); await laptop.tap("Sair"); await laptop.sees("Entrar no Lume"); await laptop.signIn(); await laptop.tap("Three posters"); await laptop.within("[data-value=dome]"); await laptop.sees("por salvar"); await laptop.picture("7-choice");
 
-  // left alone for more than five minutes, with the timer asleep: empty before anything is drawn, and what was typed waits for the same person
+  // left alone for days, with the timer asleep: everything stands there as it was. Closed and opened again it comes back by itself, without a finger, and what was typed with it
   const typed = what => phone.eval(`document.querySelector(${JSON.stringify(what)})?.value || ""`);
   await phone.tap("Comentar"); await until(() => phone.eval("!!document.querySelector('.item textarea')"), "a field"); await phone.put(".item textarea", "Pela metade");
   await phone.eval(`(() => { const real = Date.now; let shift = 0, cover = false; Date.now = () => real() + shift; Object.defineProperty(document, "hidden", { get: () => cover });
     window.away = minutes => { cover = true; document.dispatchEvent(new Event("visibilitychange")); shift += minutes * 60000; cover = false; document.dispatchEvent(new Event("visibilitychange")); }; })()`);
   await phone.eval("away(4)"); assert.equal(await phone.empty(), false); assert.equal(await typed(".item textarea"), "Pela metade");
-  await phone.eval("away(6)"); assert.equal(await phone.empty(), true, "empty after six minutes"); assert.equal(await phone.shows("Pela metade"), false); await phone.sees("não salvou continua aqui");
-  await phone.eval(`(() => { const real = fetch; window.dead = false; window.fetch = async (at, how) => { if (dead) return new Promise(() => {}); const r = await real(at, how);
-    return at === "/gate/stream" && r.ok ? new Response(r.body.pipeThrough(new TransformStream({ transform(c, to) { if (!dead) to.enqueue(c); } }))) : r; }; })()`);
-  await phone.signIn(); await phone.sees("The front door"); assert.equal(await typed(".item textarea"), "Pela metade");
+  await phone.eval("away(3 * 24 * 60)"); assert.equal(await phone.empty(), false, "still there after three days"); assert.equal(await typed(".item textarea"), "Pela metade"); await wait(6000); assert.equal(await phone.empty(), false, "also after the timer looked");
+  await phone.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const real = fetch; window.dead = false; window.fetch = async (at, how) => { if (dead) return new Promise(() => {}); const r = await real(at, how);
+    return at === "/gate/stream" && r.ok ? new Response(r.body.pipeThrough(new TransformStream({ transform(c, to) { if (!dead) to.enqueue(c); } }))) : r; }; })()` });
+  await phone.eval("location.reload()").catch(() => {}); await until(async () => !(await phone.empty()), "there again without a press"); await phone.tap("Principal"); await phone.tap("The house"); await phone.sees("The front door"); await until(async () => await typed(".item textarea") === "Pela metade", "the words too");
   // the network goes without a word: nothing fails and nothing comes, also not on the stream that is open. Empty after a minute, and the choice and the words come back with the person
   await phone.tap("Páginas"); await phone.tap("Three posters"); await phone.within("[data-value=orbit]"); await phone.sees("1 por salvar"); await phone.tap("Comentários"); await phone.put("#talk textarea", "Ainda por dizer");
   await timed("a dead network empties the phone", () => phone.eval("dead = true"), () => phone.empty(), 80000); assert.equal(await phone.shows("Ainda por dizer"), false); await phone.eval("dead = false");
-  await phone.tap("Entrar"); await phone.sees("1 por salvar", 15000); assert.equal(await typed("#talk textarea"), "Ainda por dizer"); assert.equal(said(l => l.text === "Ainda por dizer" || l.text === "Pela metade"), undefined);
+  await phone.sees("1 por salvar", 30000).catch(async e => { console.error(await phone.eval("import('/gate.js').then(g => g.state + ' | ' + document.body.className + ' | ' + document.body.innerText.slice(0, 600))")); throw e; }); assert.equal(await typed("#talk textarea"), "Ainda por dizer"); assert.equal(said(l => l.text === "Ainda por dizer" || l.text === "Pela metade"), undefined);
   await until(() => phone.eval("!document.querySelector('#save .act').disabled"), "it can be pressed"); await phone.tap("Descartar"); await phone.tap("Voltar"); await until(() => phone.eval("!document.querySelector('#app').hidden"), "the list");
 
   // off at the PC: both are empty at once, and nothing answers any more
   await phone.tap("Páginas"); await phone.tap("The lamp by the stairs"); await until(() => phone.eval("!!document.querySelector('#stage iframe')"), "a page is open"); assert.equal(await phone.empty(), false);
   await timed("off empties the phone", () => pc.press("Desligar agora"), () => phone.empty()); await until(() => laptop.empty(), "the laptop is empty"); await phone.sees("O PC não responde"); await phone.picture("13-off"); await laptop.sees("O PC não responde");
   // on again: the same devices, without pairing; then one is removed, and the other stays
-  assert.equal(await pc.on(), address); for (const d of [phone, laptop]) { await d.tap("Tentar de novo"); await d.sees("A sessão terminou"); if (d === phone) await phone.picture("14-over"); await d.signIn().catch(async e => { if (!(await d.eval("document.body.classList.contains('in')"))) throw e; }); }
-  await pc.reads("aberto agora"); await timed("removal empties the phone", () => pc.remove("Celular"), () => phone.empty()); await phone.tap("Entrar"); await phone.sees("O PC não aceitou este aparelho"); await phone.sees("Conectar de novo"); await phone.picture("15-removed"); await phone.tap("Conectar de novo"); await phone.sees("Digite o código"); assert.equal(await laptop.empty(), false, "the laptop stays in");
+  assert.equal(await pc.on(), address); for (const d of [phone, laptop]) { await d.sees("A sessão terminou", 20000); if (d === phone) await phone.picture("14-over"); await d.signIn().catch(async e => { if (!(await d.eval("document.body.classList.contains('in')"))) throw e; }); }
+  await pc.reads("aberto agora"); await timed("removal empties the phone", () => pc.remove("Celular"), () => phone.empty()); await phone.sees("Entrar"); await phone.tap("Entrar"); await phone.sees("O PC não aceitou este aparelho"); await phone.sees("Conectar de novo"); await phone.picture("15-removed"); await phone.tap("Conectar de novo"); await phone.sees("Digite o código"); assert.equal(await laptop.empty(), false, "the laptop stays in");
   assert.deepEqual((await pc.js("app.far()")).devices.map(d => d.name), ["Notebook"]); assert.deepEqual([phone.errors, laptop.errors, phone.windows, laptop.windows], [[], [], [], []]);
   code = 0; console.log(`far: ok (${Object.entries(times).map(([k, v]) => `${k}: ${v} ms`).join(", ")})`);
 } catch (e) {

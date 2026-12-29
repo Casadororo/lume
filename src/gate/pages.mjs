@@ -62,7 +62,7 @@ function exactly(size) {
 }
 
 /** `place()` → { host, origin, shell, login } of this listener. */
-export function openPages({ serve, now, place, problem }) {
+export function openPages({ serve, now, place, problem, longest = LONGEST }) {
   const open = new Map(); // hash of the key -> { data, session, until, answers }
 
   function shutPage(id) {
@@ -149,7 +149,7 @@ export function openPages({ serve, now, place, problem }) {
       const mine = [...open].filter(([, p]) => p.session === session);
       if (mine.length >= MAX_OPEN) shutPage(mine[0][0]);
       const key = randomBytes(32).toString("base64url");
-      open.set(hash(key), { data, session, until: now() + LONGEST, answers: new Set() });
+      open.set(hash(key), { data, session, until: now() + longest, answers: new Set() });
       return { key, src: `${place().origin}/${key}/` };
     },
     close(session, key) {
