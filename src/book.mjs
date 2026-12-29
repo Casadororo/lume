@@ -80,6 +80,13 @@ export function parse(json, has) {
   if (wrong.length) throw new Error(`${FILE} has ${wrong.length === 1 ? "a mistake" : `${wrong.length} mistakes`}:\n  ${wrong.slice(0, 12).join("\n  ")}${wrong.length > 12 ? `\n  and ${wrong.length - 12} more` : ""}`);
   return book;
 }
+// The same book as it is shown and told: every text of it in the letters that are drawn (flat, of store.mjs), so nothing in it reads one way
+// on the screen and another way to the agent. The paragraphs stay.
+export function drawn(book, flat) {
+  const text = (t, need) => t.split("\n").map(flat).join("\n").trim() || (need ? "(sem nenhuma letra visível)" : "");
+  const shape = (v, kind) => Object.fromEntries(Object.entries(v).map(([k, x]) => { const rule = SHAPES[kind][k]; return [k, Array.isArray(x) ? x.map(y => shape(y, rule.replace(/\[.*/, ""))) : /^text!?$/.test(rule) && x ? text(x, rule.endsWith("!")) : x]; }));
+  return shape(book, "book");
+}
 export const pagesOf = book => [...new Set([...book.chapters.flatMap(c => [...c.pages, ...c.pieces]), ...book.questions].map(x => x.open).filter(Boolean).map(p => p.split(/[?#]/)[0]))];
 // What a piece says and shows now, as one short word: another word means that it changed. Its older versions do not count.
 export const marksOf = (book, hash) => Object.fromEntries(book.chapters.flatMap(c => c.pieces).map(p => [p.id, createHash("sha256").update(JSON.stringify([p.title, p.text, p.open, p.delivery, p.details, p.picture && hash(p.picture)])).digest("hex").slice(0, 16)]));

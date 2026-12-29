@@ -12,10 +12,16 @@ você tenha escolhido **Sair**.
   O agente também manda recados, que ficam em **Avisos**, no alto da janela. O som é do próprio app e não depende das notificações do
   sistema; ele se desliga em **Avisos**. Fechar a janela não desliga o app: para isso, botão direito no ícone ao lado do relógio, **Sair**.
 - **Versões:** cada entrega é uma cópia congelada. As antigas continuam abrindo.
-- **Escolhas na página:** o que você escolhe fica marcado e uma barra no canto pergunta se salva ou descarta. O que falta salvar aparece
-  também ao lado, nos comentários. Só o que você salva vai para o agente, com a pergunta e a resposta escritas
-  como estavam na página. Uma opção como “bom, mas mude algo” abre um balão ao lado dela, para você escrever o quê. Enter fecha o
-  balão, que vira uma etiqueta com o começo do texto; clique nela para mudar o que escreveu.
+- **Escolhas na página:** o que você escolhe fica marcado, e uma barra no canto conta o que falta salvar. **Salvar** ou Ctrl+S manda tudo
+  para o agente. **Descartar** desfaz. O que espera aparece também nos comentários, ao lado, e na própria barra quando eles estão
+  escondidos. Se a página muda uma resposta sozinha, a barra mostra qual antes de você salvar. Uma opção como “bom, mas mude algo” abre
+  um balão ao lado dela, para você escrever o quê: o texto é salvo junto, e Ctrl+Enter no balão salva dali. Enter fecha o balão, que vira
+  uma etiqueta com o começo do texto; clique nela para mudar o que escreveu. Se a página troca a pergunta depois que você escreveu, o seu
+  texto não vai junto: ele fica guardado nos comentários até você voltar àquela opção ou descartar.
+- **O que você começou não se perde:** resposta ou comentário pela metade fica com a entrega e a versão em que foi escrito, também depois
+  de fechar a janela. Se o Lume não consegue abrir o que estava guardado, ele avisa, guarda o que você escrever num arquivo ao lado e junta
+  os dois quando abre de novo. Se chega uma versão nova, a lista e a página dizem o que ficou na antiga, com um botão que leva até lá. Se a versão
+  nova faz outra pergunta no lugar da que você respondeu, ela volta a esperar por você e mostra a resposta de antes.
 - **Esperando a sua resposta:** página que você viu e tem pergunta sem resposta fica numa seção própria, com quantas faltam. Ela sai dali
   quando você responde tudo ou clica em “Marcar como visto”.
 - **Comentário no ponto:** clique num lugar da página e escreva. O agente recebe o texto, o lugar e a imagem. Na Principal, o
@@ -42,6 +48,47 @@ agente** > **Procurar versão nova** você procura na hora.
 O app se chamava Vitrine: onde o comando `vitrine` já existia ele continua, e uma pasta daquela época abre como está (nela, `.lume` se
 chama `.vitrine`).
 
+## Acesso de fora
+
+Em **Pasta e agente**, **Acesso de fora** deixa os seus aparelhos olharem, comentarem e responderem pela sua rede do Tailscale. De
+fora não dá para executar, apagar nem mudar configurações.
+
+No aparelho, o que você marca espera embaixo da tela, com **Descartar** e **Salvar**, também nas perguntas da página principal. Numa opção
+que pede texto, o campo abre junto dela, e um toque em **Salvar** manda a resposta e o texto. Se chegou uma versão nova ou outra resposta
+enquanto isso, nada é salvo, o Lume diz o que mudou, e o seu texto fica.
+
+O que você ainda não enviou fica guardado no navegador do aparelho por até sete dias, também se o celular fechar a página, e volta depois
+que você entra de novo. Nada é salvo sozinho: espera pelo seu **Salvar** como antes. Some dali quando você envia ou descarta, e ao
+conectar de novo. Em **Sair** você escolhe entre deixar guardado e jogar fora. O ponto apontado num comentário não fica, só o texto. Quem abrir
+os dados do navegador, com o aparelho desbloqueado, consegue ler esses textos. Se você perdeu ou removeu um aparelho, o PC não consegue
+apagá-los de lá. Se o navegador não puder guardar, a tela diz que o texto vive só até ela fechar.
+
+1. No PC, escolha até quando e o que o celular pode, e clique em **Conectar um celular**. **Só hoje** acaba à meia-noite, ou antes, se o
+   Lume fechar ou o PC reiniciar. Com uma data ele volta sozinho depois de reiniciar, sem ninguém no PC. A última data que
+   você escolheu já vem marcada enquanto não passar.
+2. Aponte a câmera do celular para o quadrado, toque em **Instalar** e abra o Lume pelo ícone. Num iPhone, use **Adicionar à Tela de
+   Início** antes de digitar o código: ele vale só onde foi digitado, e o Safari e o ícone são dois lugares.
+3. Digite o código que está ao lado do quadrado. O PC pergunta se é este aparelho: diga sim só se os seis números forem os mesmos nos dois.
+
+O Lume acha o nome do PC e liga o Tailscale Serve sozinho, só nas suas duas portas e só depois do seu clique; se faltar algo, ele diz o quê.
+Uma ligação de outro programa nessas portas não é tocada, e com o Funnel aberto nelas o acesso não liga. Para um notebook, ou com outro nome,
+o endereço e os comandos estão em **Fazer à mão**.
+
+Enquanto está ligado, o alto da janela e o menu do ícone ao lado do relógio avisam, com **Desligar agora**, que encerra todos na hora.
+Numa janela estreita fica só a luz verde: clique nela e o botão está no painel.
+Um aparelho que só olha também pode marcar coisas como vistas.
+O aparelho pede a digital uma vez e continua dentro enquanto o acesso estiver ligado, também depois de horas parado, de fechar o Lume no celular
+ou de o PC reiniciar (com uma data). Pede de novo se você desligar e ligar o acesso, ou tocar em **Sair**, que vale para todas as
+abas do aparelho (sem rede, o PC só fica sabendo quando o aparelho falar com ele de novo). Por isso, quem estiver com o aparelho
+desbloqueado na mão entra no Lume e pode comentar, se ele tiver essa permissão: se perder o celular, remova-o no PC ou desligue o acesso.
+
+Ao desligar, no fim do prazo, ou ao sair com **Só hoje**, o Lume desfaz no Tailscale as ligações que levavam até ele. Com uma
+data elas ficam, mesmo com o Lume fechado, para ele poder voltar depois de reiniciar. Se outro programa estiver com a porta do Lume, ele as tira
+e as põe de volta quando a porta ficar livre. Se alguém abrir uma das portas para a internet (o Funnel), o Lume desliga o acesso em até um
+minuto e diz por quê. Se as ligações sumirem com o acesso ligado, ele as refaz em até
+um minuto, e até lá a janela diz que o celular não chega. O que ele não conseguir tirar, a tela avisa. Perdeu um aparelho? Tire-o da sua conta no site do Tailscale e, no PC, clique em **Remover**. O **Registro** mostra
+quem fez o quê.
+
 ## A pasta
 
 ```
@@ -52,7 +99,7 @@ Lume/
     comentarios.md         o que você disse, para ler sem o app
     .comentarios/          o mesmo para o agente, com as imagens
     .avisos.jsonl          os recados do agente
-  .lume/                   o que você já viu e as capas
+  .lume/                   o que você já viu, o que ainda não enviou e as capas
 ```
 
 São arquivos comuns: copie a pasta para outro lugar e abra lá. O mesmo arquivo em várias versões ocupa espaço uma vez só (por
@@ -62,7 +109,7 @@ isso eles são somente leitura), mas uma cópia da pasta ou a nuvem guardam cada
 ## O que uma página pode fazer
 
 Cada versão roda isolada: sem acesso aos seus arquivos, ao app ou a outra entrega. Enquanto está aberta ela pode usar a internet, mas
-não este computador nem a rede em volta dele (se o seu acesso à internet passa por um proxy com endereço local, ela fica sem internet). Antes de você abrir, ela roda uma vez, escondida, só para tirar a foto da lista: sem
+não este computador, a rede em volta dele nem os seus aparelhos no Tailscale (se o seu acesso à internet passa por um proxy com endereço local, ela fica sem internet). Antes de você abrir, ela roda uma vez, escondida, só para tirar a foto da lista: sem
 conexão, sem som e sem avisos. Link e download só com um clique ou uma tecla sua. O que você escreve fica fora da página, onde ela não alcança. No que o agente lê, o que veio da página fica entre aspas, e só as
 suas palavras ficam sem elas.
 
@@ -74,4 +121,4 @@ Ao abrir e uma vez por dia, o Lume pergunta ao GitHub qual é a versão mais rec
 ## Desenvolver
 
 `npm install`, `npm start` abre o app do código, `npm test` e `npm run smoke` (o app de verdade, numa janela fora da
-tela) e `npm run guard` (o mesmo, com uma página de má-fé) testam, `npm run dist` faz o instalador em `dist/` e `npm run dist:linux` o pacote do Ubuntu. No Ubuntu, os testes do app pedem dois comandos antes, que estão no [README](../README.md#development). `npm run icon` refaz o ícone e os números dele a partir dos dois desenhos em `assets/`. `LUME_DATA` muda onde o app guarda qual pasta está aberta, e `LUME_HOME` a pasta.
+tela) e `npm run guard` (o mesmo, com uma página de má-fé) e `npm run again` (fechado e aberto de novo) e `npm run far` (o caminho inteiro de fora, com um navegador no papel do celular; `BROWSER` diz qual) e `npm run connect` (do botão **Conectar um celular** à primeira lista, e o que pode faltar) e `npm run edges` (o acesso de fora quando duas coisas acontecem ao mesmo tempo) testam, e `npm run strip` confere que só se salva o que você conferiu, `npm run dist` faz o instalador em `dist/` e `npm run dist:linux` o pacote do Ubuntu. No Ubuntu, os testes do app pedem dois comandos antes, que estão no [README](../README.md#development). `npm run icon` refaz o ícone e os números dele a partir dos dois desenhos em `assets/`. `LUME_DATA` muda onde o app guarda qual pasta está aberta, e `LUME_HOME` a pasta.

@@ -54,6 +54,8 @@ button.icon { display: grid; place-items: center; width: 36px; padding: 0; } but
 
 @media (max-height: 760px) { .label .row { padding-top: 14px; } .label .row button { min-height: 38px; padding: 0 18px; font-size: 15px; } .sign { margin: 8px 0 12px; } .label p { font-size: 15px; min-height: 0; } }
 
+.mains { display: flex; flex-wrap: wrap; gap: 8px; padding: 18px var(--side) 0; } .mains + .shelf { padding-top: 22px; }
+#top > select { flex: 0 1 auto; min-width: 100px; margin-right: auto; }
 .shelf { padding: 34px var(--side) 0; }
 .shelf header { display: flex; align-items: center; gap: 8px; min-height: 34px; margin-bottom: 8px; } .shelf h2 { font-size: 15px; }
 .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 26px 20px; } .wall:has(> :last-child:nth-child(-n + 6)) { grid-template-columns: repeat(auto-fill, minmax(196px, 240px)); }
@@ -69,7 +71,7 @@ button.icon { display: grid; place-items: center; width: 36px; padding: 0; } but
 
 #room { display: grid; grid-template: var(--bar) minmax(0, 1fr) / minmax(0, 1fr) 348px; height: 100vh; } #room.wide { grid-template-columns: minmax(0, 1fr) 0; } #room.wide #talk { display: none; }
 #bar { grid-column: 1 / -1; padding-left: 10px; }
-#bar h2 { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 auto 0 10px; min-width: 60px; } #bar button, #bar select { flex: none; } #bar .act { margin: 0 6px; }
+#bar h2 { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 auto 0 10px; min-width: 60px; flex: 0 1000 auto; } #bar button { flex: none; } #bar select, #bar .older { flex: 0 1 auto; min-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #bar .came { font-weight: 700; } #bar.tight .home span { display: none; } #bar .act { margin: 0 6px; }
 #bar .home { display: flex; align-items: center; gap: 7px; padding-left: 9px; } #bar .home svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 select { border: 1px solid var(--edge); background: var(--wall); border-radius: 4px; min-height: 34px; padding: 0 8px; }
 #stage { margin: 0 0 12px 12px; border-radius: 6px; overflow: hidden; background: var(--deep); display: grid; place-items: center; text-align: center; color: var(--soft); min-width: 0; min-height: 0; } #room.wide #stage { margin: 0; border-radius: 0; }
@@ -86,8 +88,8 @@ select { border: 1px solid var(--edge); background: var(--wall); border-radius: 
 #talk li .from { display: flex; align-items: center; font-size: 13px; color: var(--soft); margin-top: 6px; min-height: 28px; } #talk li .from button { margin-left: auto; min-height: 28px; padding: 1px 8px; font-size: 13px; }
 #talk li.picks { border-top: 0; padding: 0; margin: 14px 0; background: var(--deep); border-radius: 6px; } #talk li:first-child.picks { margin-top: 0; } #talk .picks + li { border-top: 0; padding-top: 0; }
 .picks dd .bare { margin: 4px 0 0 -16px; } .picks h3 { font-size: 15px; padding: 13px 16px 11px; } .picks dl { display: block; margin: 0; } .picks dl div { padding: 8px 16px 9px; border-top: 1px solid var(--edge); } .picks dt { color: var(--soft); font-weight: 400; font-size: 13.5px; line-height: 1.35; } .picks dd { margin: 2px 0 0; color: var(--ink); font-weight: 700; overflow-wrap: anywhere; user-select: text; } .picks dd.wrote { margin-top: 4px; font-weight: 400; line-height: 1.45; white-space: pre-wrap; } #talk .picks .from { margin: 0; padding: 8px 16px 10px; border-top: 1px solid var(--edge); }
-#note { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); background: var(--ink); color: var(--wall); font-weight: 600; padding: 10px 20px; border-radius: 4px; z-index: 5; }
-body.in #note { bottom: auto; top: 5px; padding: 7px 18px; } /* a page lies over everything but the bars */
+#note { position: fixed; inset: auto auto 26px 50%; margin: 0; border: 0; transform: translateX(-50%); background: var(--ink); color: var(--wall); font-weight: 600; padding: 10px 20px; border-radius: 4px; z-index: 5; }
+body.in #note { bottom: auto; top: 2px; padding: 2px 18px; width: max-content; max-width: calc(100vw - 300px); min-height: 38px; align-content: center; font-size: 14px; line-height: 20px; } /* a page lies over everything but the bars */
 
 /* The piece goes from its window to the stage and back. */
 .going { view-transition-name: piece; }

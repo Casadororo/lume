@@ -3,23 +3,32 @@
 // It comes before shell.js and uses its helpers. drawMain() may be called at any time: only another version or another chapter
 // builds the page again, and a part with words that change (a count, a comment, an answer) draws itself, so nothing jumps.
 const START = "", DECISIONS = "@decisions", LOOK = 2000, WORDS = { new: "Nova", changed: "Mudou" };
-const books = new Map(), drafts = new Map(), picks = new Map(), reopened = new Set(), faded = new Map();
+// What the person began and did not send. The app keeps it too (see half in main.mjs), so it is there after the window was closed.
+class Kept extends Map { constructor(kind) { super(); this.kind = kind; } set(k, v) { super.set(k, v); app.half(this.kind, k, v); return this; } delete(k) { app.half(this.kind, k); return super.delete(k); } read(o) { this.clear(); for (const [k, v] of Object.entries(o || {})) super.set(k, v); } }
+// Nothing is cut without a word: a text that is too long is not sent, and stays whole where it is.
+const fits = t => { const n = t.trim().length; if (n > 8000) note(`Seu texto tem ${n} letras, e cabem 8000. Nada foi enviado, e ele continua aqui inteiro: encurte ou divida em dois.`, 9000); return n <= 8000; };
+const books = new Map(), drafts = new Kept("words"), picks = new Kept("picks"), reopened = new Set(), moved = new Map(), faded = new Map();
+// What the person wrote belongs to the question or the piece as it stood: its words, and the names of its options. A pick belongs to one version
+// too, since the picture of an option may be another one there. So a new version that has the same ids takes nothing over by itself.
+const askedAs = (d, q) => `${keyOf(d)} ? ${JSON.stringify([q.title, q.id, q.text || "", q.options.map(o => [o.id, o.name, o.text || ""])])}`, pieceAs = (d, p) => `${keyOf(d)} # ${JSON.stringify([p.title, p.id])}`, pickAs = (d, q) => `${d.n} ${askedAs(d, q)}`;
 let chapter = START, main = null, book = null, built = "", building = 0, past = 0, filter = "", scrolled = 0, eyes = null;
 
 const ref = d => ({ project: d.project, id: d.id, n: d.n }), fileOf = f => `file/${keyOf(main)}/${main.n}/${f.split("/").map(encodeURIComponent).join("/")}`;
 const paras = t => (t || "").split(/\n\s*\n/).filter(Boolean).map(p => el("p", {}, p)), firstPicture = c => c.cover || c.pieces.find(p => p.picture)?.picture;
-const live = (name, className, words, parts) => { const e = el(name, { className }); let was; e.setAttribute("data-live", ""); e.refresh = () => { const w = JSON.stringify(words()); if (w === was) return; was = w; fill(e, ...parts()); }; e.refresh(); return e; };
-const marked = c => c.pieces.filter(p => main.marks[p.id]).length, open = () => (past ? [] : book.questions.filter(q => !answerTo(main, q.id)));
+const live = (name, className, words, parts) => { const e = el(name, { className }); let was; e.setAttribute("data-live", "");
+  // drawn again under the hand of the person, the field keeps the place where they write
+  e.refresh = () => { const w = JSON.stringify(words()); if (w === was) return; was = w; const f = document.activeElement, on = f?.matches("textarea") && e.contains(f) && [f.selectionStart, f.selectionEnd]; fill(e, ...parts()); const a = on && e.querySelector("textarea"); if (a) { a.focus({ preventScroll: true }); a.setSelectionRange(...on); } }; e.refresh(); return e; };
+const marked = c => c.pieces.filter(p => main.marks[p.id]).length, open = () => (past ? [] : book.questions.filter(q => !answerTo(main, q)));
 
 async function drawMain(d) {
-  const home = $("#home"), other = !main || keyOf(main) !== keyOf(d); if (other) { chapter = START; past = 0; filter = ""; drafts.clear(); picks.clear(); reopened.clear(); faded.clear(); }
+  const home = $("#home"), other = !main || keyOf(main) !== keyOf(d); if (other) { chapter = START; past = 0; filter = ""; faded.clear(); }
   if (past && !d.versions.some(v => v.n === past && v.n !== d.n)) past = 0; if (past) d = { ...d, n: past, at: d.versions.find(v => v.n === past).at, marks: {} };
   const key = `${keyOf(d)}/${d.n}`, mine = ++building; if (!books.has(key)) { const b = await app.book(ref(d)); if (mine !== building) return; books.set(key, b); }
   main = d; book = books.get(key);
   if (!book) { built = ""; home.className = ""; fill(home, el("div", { className: "empty" }, sign("Esta página não abre"), el("p", {}, "O arquivo main.json desta versão não está inteiro. Peça ao agente para entregar a página principal de novo."))); letterAll(); return; }
   if (![START, DECISIONS].includes(chapter) && !book.chapters.some(c => c.id === chapter)) chapter = START;
   if (built === `${key}/${chapter}` && $("#chapter")) { for (const e of document.querySelectorAll("[data-live]")) e.refresh(); if ($("#chapter").scrollTop !== scrolled) $("#chapter").scrollTop = scrolled; visit(); return; }
-  const c = book.chapters.find(c => c.id === chapter), body = el("div", { id: "chapter", tabIndex: -1, onscroll: () => { if (!at) scrolled = $("#chapter").scrollTop; } }, ...(c ? chapterOf(c) : chapter === DECISIONS ? decisions() : front()));
+  const c = book.chapters.find(c => c.id === chapter), [top, ...parts] = c ? chapterOf(c) : chapter === DECISIONS ? decisions() : front(), body = el("div", { id: "chapter", tabIndex: -1, onscroll: () => { if (!at) scrolled = $("#chapter").scrollTop; } }, top, ...(past ? [] : [strays()]), ...parts);
   // the pictures first, so the page does not grow under the eyes; a slow one does not hold it for long
   await Promise.race([Promise.all([...body.querySelectorAll("img:not([loading])")].map(i => i.decode().catch(() => {}))), new Promise(y => setTimeout(y, 700))]); if (mine !== building) return;
   const stay = built.startsWith(`${keyOf(d)}/`) && built.endsWith(`/${chapter}`) ? scrolled : 0; built = `${key}/${chapter}`; home.className = "main"; fill(home, rails(), body); scrolled = body.scrollTop = stay; letterAll(); look(body); visit();
@@ -66,7 +75,7 @@ function front() {
     el("section", { className: "show" }, el("div", { className: "glass" }, src ? el("img", { src: fileOf(src), alt: "" }) : blank()),
       el("div", { className: "label" }, el("div", { className: "from" }, el("span", {}, `${past ? "Versão antiga, de" : "Atualizada"} ${when(main.at)}`)), sign(book.title), ...(book.line ? [el("p", {}, book.line)] : []),
         el("div", { className: "row" }, n ? go(n === 1 ? "Responder 1 pergunta" : `Responder ${n} perguntas`, true, jump("#questions")) : null, changes.length ? go(`Ver o que mudou (${changes.length})`, !n, jump("#changes")) : null, !n && !changes.length && first ? go(`Abrir ${first.name}`, true, () => turn(first.id)) : null))),
-    book.questions.length && !past ? el("section", { id: "questions", className: "part" }, el("h2", {}, "Esperando você"), ...[...book.questions].sort((a, b) => !!answerTo(main, a.id) - !!answerTo(main, b.id)).map(question)) : null,
+    book.questions.length && !past ? el("section", { id: "questions", className: "part" }, el("h2", {}, "Esperando você"), ...[...book.questions].sort((a, b) => !!answerTo(main, a) - !!answerTo(main, b)).map(question)) : null,
     live("section", "part changes", () => Object.keys(main.marks), () => changesOf(book.chapters.flatMap(c => c.pieces.filter(p => main.marks[p.id]).map(p => ({ ...p, c }))))),
     el("section", { className: "part" }, el("h2", {}, "Capítulos"), el("div", { className: "wall" }, ...book.chapters.map(c => tile(c.name, c.line, firstPicture(c), c.id, () => turn(c.id))))),
   ].filter(Boolean);
@@ -77,15 +86,28 @@ function changesOf(l) {
     l.length > shown.length ? el("p", { className: "hint" }, `E mais ${l.length - shown.length}, nos capítulos com número ao lado.`) : null];
 }
 
+// ---- words whose question or piece is not there any more, or not as it was: they stay in sight, apart, until the person moves them or throws them away. So does what waits in a page of this main page. ----
+function strays() {
+  const d = main, b = book, here = new Set([...b.questions.map(q => askedAs(d, q)), ...b.chapters.flatMap(c => c.pieces.map(p => pieceAs(d, p)))]), l = () => [...drafts].filter(([k, t]) => t.trim() && k.startsWith(`${keyOf(d)} `) && !here.has(k)), again = () => { for (const e of document.querySelectorAll("[data-live]")) e.refresh(); };
+  const use = (k, q) => { const to = askedAs(d, q), t = [drafts.get(to), drafts.get(k)].filter(x => x?.trim()).join("\n"); if (t.length > 8000) { note(`Os dois textos juntos têm ${t.length} letras, e cabem 8000. Nada saiu do lugar.`); return; } drafts.set(to, t); drafts.delete(k); reopened.add(to); moved.set(to, (moved.get(to) || 0) + 1); again(); };
+  const pages = () => main?.older || [];
+  return live("section", "part strays", () => [l(), pages()], () => (l().length || pages().length ? [el("h2", {}, "Texto seu guardado"), ...l().map(([k, t]) => { const q = k.startsWith(`${keyOf(d)} ? `), [title] = JSON.parse(k.slice(keyOf(d).length + 3));
+    return el("article", { className: "question" }, el("p", { className: "hint" }, `${q ? "Escrito para a pergunta" : "Escrito sobre"} “${title}”, que mudou ou não está mais na página.`), el("p", { className: "words" }, t), el("div", { className: "row" }, ...(q ? b.questions.map(x => el("button", { onclick: () => use(k, x) }, `Usar em “${x.title}”`)) : []), el("button", { className: "bare", onclick: () => { drafts.delete(k); again(); } }, "Descartar este texto"))); }), ...pages().map(x => el("article", { className: "question" }, el("p", { className: "hint" }, `${left(x)}, na página “${x.page}”.`), el("div", { className: "row" }, el("button", { onclick: () => enter(main, x.n, null, { open: x.page, name: x.page }) }, "Abrir essa página"))))] : []));
+}
+
 // ---- a question ----
+// d is the version that the card shows. It is the one that is answered, also when a newer one came and is not drawn yet; the app refuses that then.
 function question(q) {
-  const key = `? ${q.id}`, answered = () => (reopened.has(q.id) ? null : answerTo(main, q.id)), again = () => card.refresh();
-  const send = async () => { const pick = picks.get(q.id), text = drafts.get(key) || ""; if (!await app.choose(ref(main), q.id, pick, text)) { note("Escolha uma opção ou escreva a resposta."); return; } drafts.delete(key); reopened.delete(q.id); await load(); note("Resposta guardada para o agente"); };
-  const card = live("article", "question", () => [answered(), picks.get(q.id), reopened.has(q.id)], () => {
-    const a = answered(), chosen = q.options.find(o => o.id === a?.value?.pick), page = q.open ? el("button", { onclick: () => enter(main, main.n, null, { open: q.open, name: q.title }) }, "Abrir a página") : null;
-    if (a) return [el("h3", {}, q.title), el("p", { className: "given" }, el("b", {}, a.value ? chosen?.name || a.value.name : a.text), a.value && a.text ? `: ${a.text}` : ""), el("div", { className: "row" }, el("span", { className: "hint" }, `Respondida ${when(a.at)}, ${a.read ? "lida pelo agente" : "ainda não lida"}`), past ? null : el("button", { className: "bare", onclick: () => { reopened.add(q.id); picks.set(q.id, a.value?.pick); drafts.set(key, a.text || ""); again(); } }, "Mudar a resposta"))];
-    return [el("h3", {}, q.title), ...paras(q.text), q.options.length ? el("div", { className: "options" }, ...q.options.map(o => el("button", { className: "option", disabled: !!past, "aria-pressed": String(picks.get(q.id) === o.id), onclick: () => { picks.set(q.id, picks.get(q.id) === o.id ? undefined : o.id); again(); } }, o.picture ? el("img", { src: fileOf(o.picture), alt: "" }) : null, el("span", { className: "name" }, o.name, o.ours ? el("span", { className: "tag out" }, "Sugestão do agente") : null), o.text ? el("span", { className: "text" }, o.text) : null))) : null,
-      past ? null : el("textarea", { value: drafts.get(key) || "", "aria-label": "Sua resposta", placeholder: q.options.length ? "Quer dizer algo a mais? (opcional)" : "Sua resposta", oninput: e => drafts.set(key, e.target.value), onkeydown: e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); } }),
+  const d = main, key = askedAs(d, q), at = pickAs(d, q), said = () => answerTo(d, q), last = () => lastTo(d, q.id), busy = () => reopened.has(key) || !!drafts.get(key)?.trim() || !!picks.get(at), again = () => card.refresh(); let shows = null; // the answer that the card tells of
+  const send = once(async () => { const pick = picks.get(at), text = drafts.get(key) || ""; if (!fits(text)) return; const r = await app.choose(ref(d), q.id, pick, text, shows).catch(() => "refused"); if (r === "refused") { refused(); return; } if (r === "changed") { await load(); note("A pergunta mudou ou outra resposta foi salva enquanto isso. Nada foi salvo agora: confira de novo."); return; } if (!r) { note("Escolha uma opção ou escreva a resposta."); return; }
+    // what was typed or picked while it was on its way stays
+    if ((drafts.get(key) || "") === text && picks.get(at) === pick) { drafts.delete(key); for (const k of [...picks.keys()]) if (k.endsWith(` ${key}`)) picks.delete(k); reopened.delete(key); } await load(); again(); note("Resposta guardada para o agente"); });
+  const card = live("article", "question", () => [last(), picks.get(at), !!said() && busy(), moved.get(key)], () => {
+    const now = last(), same = !!said(), a = busy() || !same ? null : now, today = now && [now.value?.name, now.text].filter(Boolean).join(": "), before = !picks.has(at) && [...picks].some(([k, v]) => v && k.endsWith(` ${key}`)); shows = now?.id ?? null; const page = q.open ? el("button", { onclick: () => enter(d, d.n, null, { open: q.open, name: q.title }) }, "Abrir a página") : null;
+    if (a) return [el("h3", {}, q.title), el("p", { className: "given" }, el("b", {}, a.value ? a.value.name : a.text), a.value && a.text ? `: ${a.text}` : ""), el("div", { className: "row" }, el("span", { className: "hint" }, `Respondida ${when(a.at)}, ${a.read ? "lida pelo agente" : "ainda não lida"}`), past ? null : el("button", { className: "bare", onclick: () => { reopened.add(key); picks.set(at, a.value?.pick); drafts.set(key, a.text || ""); again(); } }, "Mudar a resposta"))];
+    return [el("h3", {}, q.title), ...paras(q.text), q.options.length ? el("div", { className: "options" }, ...q.options.map(o => el("button", { className: "option", disabled: !!past, "aria-pressed": String(picks.get(at) === o.id), onclick: () => { picks.set(at, picks.get(at) === o.id ? undefined : o.id); again(); } }, o.picture ? el("img", { src: fileOf(o.picture), alt: "" }) : null, el("span", { className: "name" }, o.name, o.ours ? el("span", { className: "tag out" }, "Sugestão do agente") : null), o.text ? el("span", { className: "text" }, o.text) : null))) : null,
+      before ? el("p", { className: "hint" }, "Chegou uma versão nova desta página: escolha de novo.") : null, now ? el("p", { className: "hint" }, same ? `Hoje está salvo: “${today}”` : `Esta pergunta é outra. Antes, para “${now.question}”, você respondeu: “${today}”`) : null,
+      past ? null : el("textarea", { value: drafts.get(key) || "", "aria-label": "Sua resposta", placeholder: q.options.length ? "Quer dizer algo a mais? (opcional)" : "Sua resposta", oninput: e => { drafts.set(key, e.target.value); reopened.add(key); }, onkeydown: e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); } }),
       el("div", { className: "row" }, past ? null : el("button", { className: "act", onclick: send }, "Responder"), page, q.meanwhile ? el("span", { className: "hint" }, `Enquanto isso: ${q.meanwhile}`) : null)];
   });
   return card;
@@ -116,9 +138,9 @@ function item(p) {
 }
 // what was said about a piece, and the place to say it
 function saidOf(p) {
-  const key = `# ${p.id}`, mine = () => (said[main.project] || []).filter(l => l.piece === p.id && l.delivery === main.id);
-  const save = async () => { const t = (drafts.get(key) || "").trim(); if (!t) return; if (await app.commentPiece(ref(main), p.id, t)) { drafts.delete(key); await load(); note("Comentário guardado para o agente"); } };
-  const box = live("div", "talk", () => [mine(), drafts.has(key)], () => [...mine().map(l => el("div", { className: "said" }, el("p", {}, l.text), el("div", { className: "from" }, l.read ? "Lido pelo agente" : "Ainda não lido", l.read ? null : el("button", { className: "bare", onclick: async () => { await app.remove(main.project, l.id); load(); } }, "Apagar")))),
+  const d = main, key = pieceAs(d, p), mine = () => (said[d.project] || []).filter(l => l.piece === p.id && l.delivery === d.id);
+  const save = once(async () => { const t = (drafts.get(key) || "").trim(); if (!t || !fits(t)) return; const ok = await app.commentPiece(ref(d), p.id, t).catch(() => "refused"); if (ok === "refused") { refused(); return; } if (!ok) { note("Este item não está mais na página. O que você escreveu continua aqui.", 8000); return; } if ((drafts.get(key) || "").trim() === t) drafts.delete(key); await load(); box.refresh(); note("Comentário guardado para o agente"); });
+  const box = live("div", "talk", () => [mine(), drafts.has(key)], () => [...mine().map(l => el("div", { className: "said" }, el("p", {}, l.text), el("div", { className: "from" }, l.read ? "Lido pelo agente" : "Ainda não lido", l.read ? null : el("button", { className: "bare", onclick: () => erase(d.project, l.id) }, "Apagar")))),
     ...(past ? [] : drafts.has(key) ? [el("textarea", { value: drafts.get(key), placeholder: "O que você achou?", "aria-label": `Comentário sobre ${p.title}`, oninput: e => drafts.set(key, e.target.value), onkeydown: e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) save(); } }), el("div", { className: "row" }, el("button", { className: "act", onclick: save }, "Comentar"), el("button", { className: "bare", onclick: () => { drafts.delete(key); box.refresh(); } }, "Cancelar"))]
       : [el("button", { className: "bare", onclick: () => { drafts.set(key, ""); box.refresh(); box.querySelector("textarea").focus(); } }, "Comentar")])]);
   return box;
