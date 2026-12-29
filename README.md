@@ -77,8 +77,9 @@ The `lume` command is there once the app has opened for the first time (on Ubunt
 
 ### Later
 
-- **A newer version** shows as a button at the top of the window, which takes you to it. Install it over this one: your deliveries and
-  comments stay.
+- **A newer version** is fetched by itself and shows as a button at the top of the window. **Atualizar agora** (update now) puts it in
+  place, and Lume closes and opens again; Ubuntu asks for your password. On Windows it also goes in when you quit Lume. The same box turns
+  the fetching off, and your deliveries and comments stay. Lume uses the file only when its SHA-256 is the one GitHub gives for the release.
 - **Closing the window** leaves Lume beside the clock, so that it can tell you what arrives. Right-click its icon and choose **Sair** to quit.
 - **To remove it**, use Windows Settings > Apps, or `sudo apt remove lume`. Your deliveries stay in their folder, and the settings of
   Lume in `%APPDATA%\lume` or `~/.config/lume`.

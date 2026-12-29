@@ -1,6 +1,6 @@
 #!/bin/bash
 # test/installed.sh <package>: what a person gets on Ubuntu. Installs, delivers with the installed command, which starts the app by itself, waits for
-# the picture the app takes of the page, and removes it. It changes the machine it runs in, so it runs only on those of the CI.
+# the picture the app takes of the page, puts a newer version in place as the app does, and removes it. It changes the machine it runs in, so it runs only on those of the CI.
 set -euo pipefail
 [ -n "${CI:-}" ] || { echo "this installs and removes Lume for real: only in the CI"; exit 1; }
 # a screen and a session of its own, with nothing behind
@@ -9,7 +9,7 @@ set -euo pipefail
 never() { echo "never: $1"; { pgrep -af lume-app; ls -R "$work/vault/.lume" "$HOME/.config/lume"; sudo aa-status | grep -c lume-app; sudo dmesg | grep -i "apparmor.*lume" | tail -5; pkill -f "^/opt/Lume/lume-app"; sleep 2; ELECTRON_ENABLE_LOGGING=1 timeout 12 /opt/Lume/lume-app --tray 2>&1 | tail -30; } || true; exit 1; }
 until_() { local what=$1 i; shift; for ((i = 0; i < 360; i++)); do if "$@" > /dev/null 2>&1; then echo "ok: $what"; return; fi; sleep .25; done; never "$what"; }
 gone() { ! pgrep -f "^/opt/Lume/lume-app" > /dev/null; }
-work=$(mktemp -d); mkdir -p "$work/vault" "$work/page" ~/.config/lume
+repo=$PWD; work=$(mktemp -d); mkdir -p "$work/vault" "$work/page" ~/.config/lume
 echo "<!doctype html><title>x</title><body style='background:#d8432a'><h1>Hello</h1>" > "$work/page/index.html"
 echo "{\"folder\":\"$work/vault\"}" > ~/.config/lume/pasta.json
 
@@ -32,6 +32,12 @@ until_ "the dock got its number" grep -A9 "application://lume.desktop" dock; gre
 until_ "a window" pgrep -f "^/opt/Lume/lume-app --type=renderer"
 if pgrep -af -- "--no-sandbox"; then never "the sandbox is on"; fi
 for p in $(pgrep -f "^/opt/Lume/lume-app --type=renderer"); do grep -qP "^Seccomp:\t2" "/proc/$p/status" && [ "$(readlink "/proc/$p/ns/user")" != "$(readlink /proc/self/ns/user)" ] || never "the sandbox holds $p"; done
+
+# A newer version goes in while the app is open, and it opens again by itself. The box of the password is all that is not real: nobody is here to type one.
+dpkg-deb -R "$repo/$1" newer; sed -i "s/^Version: .*/Version: 999.0.0/" newer/DEBIAN/control; dpkg-deb --root-owner-group -Zgzip -z1 -b newer newer.deb > /dev/null; rm -r newer
+mkdir bin; printf '#!/bin/sh\nexec sudo "$@"\n' > bin/pkexec; chmod +x bin/pkexec; was=$(pgrep -o -f "^/opt/Lume/lume-app")
+(cd "$repo" && PATH="$work/bin:$PATH" node --input-type=module -e 'import { put } from "./app/update.mjs"; put(process.argv[1], true, "/opt/Lume/lume-app")' "$work/newer.deb")
+again() { [ "$(dpkg-query -W -f '${Version}' lume)" = 999.0.0 ] && ! kill -0 "$was" && pgrep -f "^/opt/Lume/lume-app --type=renderer"; }; until_ "the newer version went in and opened by itself" again
 
 sudo apt-get remove -y lume; until_ "the app that was open ended" gone
 for f in /opt/Lume /usr/bin/lume /usr/bin/lume-app /etc/apparmor.d/lume-app /usr/share/applications/lume.desktop; do [ ! -e "$f" ] || never "$f is gone"; done

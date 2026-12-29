@@ -11,7 +11,8 @@ const keep = (f, what) => { fs.mkdirSync(data(), { recursive: true }); fs.writeF
 export const choose = dir => keep(file(), { folder: dir });
 
 // Whether the app makes a sound. A file of before may say on: false, which was no notice at all. left: the person chose "Sair", so a delivery does not start the app again.
+// update: whether the app fetches a newer version by itself.
 // ran: the programs the person already said yes to. They stand here and not in the folder of the deliveries, which may come from elsewhere.
 const bells = () => path.join(data(), "avisar.json");
-export const prefs = () => { let p; try { p = JSON.parse(fs.readFileSync(bells(), "utf8")); } catch { /* as it comes */ } return { sound: p?.on !== false && p?.sound !== false, left: !!p?.left, ran: Array.isArray(p?.ran) ? p.ran : [] }; };
+export const prefs = () => { let p; try { p = JSON.parse(fs.readFileSync(bells(), "utf8")); } catch { /* as it comes */ } return { sound: p?.on !== false && p?.sound !== false, left: !!p?.left, update: p?.update !== false, ran: Array.isArray(p?.ran) ? p.ran : [] }; };
 export const setPrefs = some => { const p = { ...prefs(), ...some }; keep(bells(), p); };

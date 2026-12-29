@@ -70,10 +70,10 @@ function rail() {
   const item = (text, f, title) => el("button", { title, onclick: () => { $("#menu").hidePopover(); f(); } }, text);
   fill($("#top"), el("h1", {}, "Lume"), el("nav", { "aria-label": "Projetos" }, ...(names.length > 1 ? [row("", "Todos"), ...names.map(p => row(p, p))] : [])),
     main && pages.length ? el("div", { className: "sides", role: "group", "aria-label": "O que mostrar" }, side("main", "Principal", waiting(main)), side("pages", "Páginas", pages.filter(calls).length)) : null,
-    home.newer ? el("button", { className: "bare", title: "Abre a página de download", onclick: () => app.newer() }, `Baixar a versão ${home.newer}`) : null,
+    newer?.version ? el("button", { className: "bare", onclick: () => $("#update").showModal() }, `Atualizar para a ${newer.version}`) : null,
     home.folder ? el("button", { className: "bare", popovertarget: "news" }, "Avisos", home.notices.some(x => x.unread) ? el("span", { className: "count", title: "Ainda não vistos" }, String(home.notices.filter(x => x.unread).length)) : null) : null,
     home.folder ? el("button", { className: "bare", popovertarget: "menu" }, "Pasta e agente") : null,
-    home.folder ? el("div", { id: "menu", popover: "auto" }, item("Copiar instruções do agente", async () => { await app.rules(); note("Instruções copiadas. Cole no CLAUDE.md do projeto."); }), item("Abrir a pasta", () => app.show(), home.folder), item("Trocar de pasta", () => start(true))) : null);
+    home.folder ? el("div", { id: "menu", popover: "auto" }, item("Copiar instruções do agente", async () => { await app.rules(); note("Instruções copiadas. Cole no CLAUDE.md do projeto."); }), item("Abrir a pasta", () => app.show(), home.folder), item("Trocar de pasta", () => start(true)), newer ? item("Procurar versão nova", () => { $("#update").showModal(); if (!newer.version) app.update("look"); }, `Você usa a ${newer.have}`) : null) : null);
 }
 
 // What arrived, the newest first, and the sound. The words of the agent are read when this opens; a delivery, when it is looked at.
@@ -89,6 +89,20 @@ function news() {
   if (box.querySelector("ol")) box.querySelector("ol").scrollTop = top;
 }
 $("#news").addEventListener("beforetoggle", e => { if (e.newState !== "open") return; lit = new Set(home.notices.filter(x => x.unread && x.kind === "words").map(x => `${x.key} ${x.n}`)); news(); if (lit.size) app.readNotices(); });
+
+// The newer version. Its box is made once and only its words change, so a step that ends takes no button from under the hand. wants: the person said
+// yes while the file was still coming, so it goes in as soon as it is here, unless they closed the box.
+let newer = null, wants = false; const WIN = navigator.platform.startsWith("Win"), up = { title: el("h2", { id: "update-title" }), says: el("p", { role: "status" }), bar: el("progress", { max: 100, "aria-label": "Quanto já baixou" }), news: el("ul", { "aria-label": "O que mudou" }),
+  auto: el("input", { type: "checkbox", onchange: () => app.prefs({ update: up.auto.checked }) }), page: el("button", { className: "bare", onclick: () => app.release() }, "Ver no GitHub"), later: el("button", { onclick: () => $("#update").close() }), act: el("button", { className: "act", onclick: () => { wants = !!newer.version && newer.step !== "ready"; app.update("go"); update(newer); } }) };
+$("#update").append(up.title, up.says, up.bar, up.news, el("label", {}, up.auto, WIN ? "Atualizar sozinho: baixa a versão nova e a instala quando você sai do Lume" : "Baixar a versão nova sozinho. Para instalar, o Ubuntu pede a sua senha"), el("div", { className: "row" }, up.page, up.later, up.act));
+$("#update").addEventListener("close", () => { wants = false; });
+function update(s) {
+  const other = s?.version !== newer?.version || !s !== !newer; newer = s; if (!s) return; if (other && !at) rail(); const { step, version, have } = s, how = `Você usa a ${have}. ${WIN ? "O Lume fecha, atualiza e abre de novo sozinho." : "O Ubuntu pede a sua senha, e o Lume fecha e abre de novo sozinho."} As entregas e os comentários ficam.`;
+  if (step === "wrong") wants = false; if (step === "ready" && wants) { wants = false; app.update("go"); }
+  up.title.textContent = version ? `Lume ${version}` : "Atualização"; up.says.textContent = { none: `A ${have}, que você usa, é a versão mais nova.`, looking: "Procurando uma versão nova…", there: how, fetching: "Baixando a versão nova…", ready: how, installing: WIN ? "Fechando para atualizar…" : "Digite a sua senha na janela do Ubuntu. O Lume fecha e abre de novo sozinho.", wrong: s.why }[step];
+  up.bar.hidden = step !== "fetching"; up.bar.value = s.percent || 0; fill(up.news, ...(s.news || []).map(t => el("li", {}, t))); up.news.hidden = !s.news?.length; up.auto.checked = s.auto; up.page.hidden = !version && step !== "wrong";
+  const busy = wants || step === "installing"; up.act.hidden = ["none", "looking"].includes(step); up.act.disabled = busy; up.act.textContent = step === "wrong" ? "Tentar de novo" : busy ? "Atualizando…" : "Atualizar agora"; up.later.disabled = step === "installing"; $("#update").closedBy = step === "installing" ? "none" : "closerequest"; /* the app is about to end: nothing is begun that would be lost */ up.later.textContent = version && !busy && step !== "wrong" ? "Depois" : "Fechar";
+}
 
 // Where a notice leads: the page, open; the main page of its project; or, for words alone, the list of notices.
 async function goTo(key) {
@@ -154,7 +168,7 @@ function draw() {
   letterAll(); paintFor(d);
 }
 addEventListener("keydown", e => {
-  if (at || !home.folder || e.target.matches?.("textarea, select, input") || e.ctrlKey || e.altKey || e.metaKey || document.querySelector("#menu:popover-open, #news:popover-open")) return; const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!step) return;
+  if (at || !home.folder || e.target.matches?.("textarea, select, input") || e.ctrlKey || e.altKey || e.metaKey || document.querySelector("#menu:popover-open, #news:popover-open, dialog[open]")) return; const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!step) return;
   if (sight() === "main") { stepChapter(step); return; } const next = order[order.findIndex(d => keyOf(d) === shown) + step]; if (!next) return; e.preventDefault(); document.querySelector(`.piece[data-key="${keyOf(next)}"] .pic`)?.focus({ focusVisible: true, preventScroll: true }); put(next);
 });
 document.fonts.load("800 40px Archivo").then(letterAll); let wideness = 0; addEventListener("resize", () => { cancelAnimationFrame(wideness); wideness = requestAnimationFrame(letterAll); });
@@ -220,7 +234,7 @@ new ResizeObserver(place).observe($("#stage"));
 // Only what changed is drawn again, so a delivery that arrives does not take the words you are writing.
 let last = ""; const take = s => { const was = new Set(all.filter(d => d.isNew).map(d => keyOf(d) + d.n)); last = JSON.stringify(s) + JSON.stringify(at); all = s.list; said = s.said; home = s; if ($("#news").matches(":popover-open")) news(); for (const [k] of books) if (!all.some(d => d.main && k.startsWith(`${keyOf(d)}/`))) books.delete(k); if (project && !all.some(d => d.project === project)) project = ""; if (!document.hasFocus() && all.some(d => d.isNew && !was.has(keyOf(d) + d.n))) shown = ""; };
 async function load() { const s = await app.all(); if (JSON.stringify(s) + JSON.stringify(at) === last) return; take(s); if (at && !home.folder) { leave(); return; } if (at) { bar(); const f = document.activeElement?.matches?.("#talk textarea"); talk(); if (f) { const back = () => $("#talk textarea")?.focus(); if (document.hasFocus()) back(); else addEventListener("focus", back, { once: true }); } } else draw(); } // taken while the person writes elsewhere, the keyboard would cut an accent from its letter
-app.on("changed", load); app.on("named", ({ place, names }) => { if (!at || place !== `${at.project}/${at.id}/${at.n}`) return; for (const x of names) called.set(`${place}/${x.key}`, x); talk(); }); app.on("sound", () => { new Audio("sound.wav").play().catch(e => console.error("no sound:", e.message)); });
+app.on("changed", load); app.on("update", update); app.update().then(update); app.on("named", ({ place, names }) => { if (!at || place !== `${at.project}/${at.id}/${at.n}`) return; for (const x of names) called.set(`${place}/${x.key}`, x); talk(); }); app.on("sound", () => { new Audio("sound.wav").play().catch(e => console.error("no sound:", e.message)); });
 app.on("moved", p => { const had = page.back; page = p; if (at && had !== p.back) bar(); }); // drawn again only when it changes, or a page that keeps moving would take the button from under the mouse
 app.on("broke", why => { say(why); app.place({ x: 0, y: 0, width: 0, height: 0 }); });
 app.on("picked", p => { picking = false; pick = p; if (!at) return; if (p && wide) { wide = false; $("#room").classList.remove("wide"); bar(); } talk(); if (p) $("#talk textarea").focus(); });

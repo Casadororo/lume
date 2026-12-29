@@ -31,9 +31,13 @@ você tenha escolhido **Sair**.
 2. Na primeira vez, escolha a pasta das entregas. Pode ser qualquer lugar, e uma só serve para todos os projetos.
 3. Em **Pasta e agente**, no alto da janela, clique em **Copiar instruções do agente** e cole no `CLAUDE.md` do projeto.
 
-O comando `lume`, que o agente usa, aparece quando o app abre pela primeira vez (no Ubuntu, já na instalação). `lume --help` mostra tudo. Quando sai uma versão
-nova, um botão no alto da janela leva à página de download: instale a nova por cima (no Ubuntu, o Lume fecha durante a troca, e você o abre de novo), e as entregas e os comentários ficam. Desinstalar
-também não apaga a pasta das entregas.
+O comando `lume`, que o agente usa, aparece quando o app abre pela primeira vez (no Ubuntu, já na instalação). `lume --help` mostra tudo. Desinstalar
+não apaga a pasta das entregas.
+
+Quando sai uma versão nova, o Lume a baixa sozinho, confere se o arquivo é o que foi publicado e mostra um botão no alto da janela. Nele,
+**Atualizar agora** instala: o Lume fecha e abre de novo sozinho, e as entregas e os comentários ficam. O Ubuntu pede a sua senha; no
+Windows, a versão nova também entra quando você sai do Lume. Na mesma janelinha você desliga o download automático, e em **Pasta e
+agente** > **Procurar versão nova** você procura na hora.
 
 O app se chamava Vitrine: onde o comando `vitrine` já existia ele continua, e uma pasta daquela época abre como está (nela, `.lume` se
 chama `.vitrine`).
