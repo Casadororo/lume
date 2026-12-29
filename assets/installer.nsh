@@ -1,6 +1,6 @@
 ; versions 1.4 to 1.8 told Windows whom to call from a notice; there are no notices any more
 !macro customInstall
-  ; the installer leaves a copy of itself for updates that this app does not make: 113 MB for nothing
+  ; the installer leaves a copy of itself for a kind of update that this app does not make (see app/update.mjs): 113 MB for nothing
   Delete "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
   RMDir "$LOCALAPPDATA\${APP_PACKAGE_NAME}-updater"
   DeleteRegKey HKCU "Software\Classes\CLSID\{8C0B7F0E-57C5-4B7A-9A57-5D1B1C6E9F01}"
@@ -42,5 +42,7 @@
     !insertmacro removeCommand "lume"
     !insertmacro removeCommand "vitrine"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Lume"
+    ; a newer version that was fetched and never went in (see app/update.mjs)
+    RMDir /r "$LOCALAPPDATA\lume-update"
   ${endIf}
 !macroend

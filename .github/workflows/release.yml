@@ -13,6 +13,7 @@ on:
       - package-lock.json
       - assets/**
       - app/command.mjs
+      - app/update.mjs
       - LICENSE
       - test/installed.ps1
       - test/installed.sh
