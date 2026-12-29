@@ -48,7 +48,7 @@ Running:
 - `await gate.resume()` → whether it is on. Call it once at the start, whatever `state()` says: from then on the gate opens by itself what was chosen, as soon as it can.
   `await gate.stop()`: off, every session ended, and nothing waits any more. It holds from the call on, also against a `start`, `resume` or try that was still opening (that `start` throws); what is called after it counts. `await gate.close()`: the app quits; sessions end, but a choice that stays is remembered.
   A second `start` or `resume` while the first is on its way gets its answer.
-- `gate.state()` → `{ on, host, until, origin, pages, stays, last, waiting, problem, unread, older, gone, renewed, unsaved }`. `stays`: what is chosen stays after a restart. `last`: the host that was turned on last.
+- `gate.state()` → `{ on, host, since, until, origin, pages, stays, last, waiting, problem, unread, older, gone, renewed, unsaved }`. `since`: when what is on was turned on. `stays`: what is chosen stays after a restart. `last`: the host that was turned on last.
   `waiting`: null or `{ why, host, until }`. `why` is `"port"`, `"start"` (it does not open for another reason), `"clock"` (the clock is before the moment of turning on) or `"over"` (it is past `until`).
   `problem`: a file cannot be read, or is not sound. It is closed then, `start` refuses, nothing is erased, and the files are read again each minute; `gate.reopen()` does it at once → whether they open.
   `unread`: that is because the disk did not give one of them. `older`: because the list is from before the last change of a device, a right or the choice.

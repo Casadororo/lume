@@ -42,7 +42,7 @@
 .set-copy { min-width: 164px; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .set-body .lead { max-width: 58ch; margin: 0 2px 16px; color: var(--soft); }
-.set-far.lit b::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: light-dark(oklch(.55 .15 150), oklch(.8 .17 150)); }
+.set-far.lit b::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: light-dark(oklch(.6 .17 150), oklch(.82 .19 150)); } /* the green of the light in the bar */
 
 .set-card { margin-bottom: 16px; padding: 20px 20px 18px; border-radius: 8px; background: var(--wall); }
 .set-card h4 { font-size: 22px; font-weight: 800; margin-bottom: 4px; } .set-card p { max-width: 62ch; color: var(--soft); } .set-card p.wrong { font-size: 15px; }

@@ -226,4 +226,6 @@ farDrop.addEventListener("toggle", e => { if (e.newState !== "closed" || farDrop
 // the keyboard leaving it closes it too, and the arrows do not walk the shelves behind it
 farDrop.addEventListener("focusout", e => { const to = e.relatedTarget; if (to && !farDrop.contains(to) && !to.classList.contains("light")) farDrop.hidePopover(); });
 farDrop.addEventListener("keydown", e => { if (e.key.startsWith("Arrow")) e.stopPropagation(); });
+// Ctrl+, and the menu beside the clock open the settings, which close the page: the pictures go first.
+app.on("settings", () => { if (farDropped()) { farDrop.hidePopover(); farUnstill(true); } });
 addEventListener("resize", () => { if (!farDropped()) return; if (at) farDrop.hidePopover(); else requestAnimationFrame(() => requestAnimationFrame(farDropPlace)); });
