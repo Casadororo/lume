@@ -392,49 +392,14 @@ const back = async (device, { nonce, text } = {}) => {
 };
 const long = (kit, more = {}) => kit.gate.start({ host: "localhost", until: kit.clock.at + 10 * 24 * HOUR, wait: true, ...more });
 
-const touch = { headers: { "gate-touched": "1" } };
-
-test("with stay the person is wanted again after an hour without a touch: until then the key is enough, and coming back is no touch", async t => {
-  const kit = await setUp(t, { stay: true }); await kit.gate.stop(); await long(kit);
-  const device = await signedIn(kit), stream = streamOf(device), all = more => device.call("GET", "/api/all", more);
-  for (let i = 0; i < 3; i++) { kit.clock.at += 50 * MINUTE; assert.equal((await all(touch)).status, 200, `${i}`); }
-  kit.clock.at += 50 * MINUTE;
-  const came = await back(device);
-  assert.deepEqual([came.status, came.json.idle, came.json.used], [200, 60 * MINUTE, 50 * MINUTE]);
-  assert.equal((await all()).status, 200); // the page alone
-  kit.clock.at += 10 * MINUTE;
+test("with stay a session does not end by the clock, only with the access", async t => {
+  const kit = await setUp(t, { stay: true }), all = () => device.call("GET", "/api/all"); await kit.gate.stop(); await long(kit);
+  const device = await signedIn(kit), stream = streamOf(device);
+  for (let i = 0; i < 9; i++) { kit.clock.at += 24 * HOUR; assert.equal((await all()).status, 200, `day ${i}, and nobody touched it`); }
+  assert.equal(stream.ended, false);
+  kit.clock.at += 25 * HOUR;
   await until(() => stream.ended);
-  assert.equal((await all()).status, 401);
-  assert.equal((await back(device)).status, 401);
-  assert.equal((await device.enter()).status, 200);
-  assert.equal((await back(device)).status, 200);
-});
-
-test("with stay a touch in one tab counts for the others, and twelve hours after the finger it is wanted all the same", async t => {
-  const kit = await setUp(t, { stay: true }); await kit.gate.stop(); await long(kit);
-  const device = await signedIn(kit), first = device.token;
-  assert.equal((await back(device)).status, 200);
-  for (let i = 0; i < 14; i++) {
-    kit.clock.at += 50 * MINUTE;
-    assert.equal((await device.call("GET", "/api/all", touch)).status, 200);
-    assert.equal((await kit.call("GET", "/api/all", { token: first })).status, 200, "the tab that nobody touched");
-  }
-  kit.clock.at += 20 * MINUTE;
-  assert.equal((await device.call("GET", "/api/all", touch)).status, 401);
-  assert.equal((await back(device)).status, 401);
-});
-
-test("the hour goes on while the PC is off, and a clock that was put back does not make it longer", async t => {
-  const kit = await setUp(t, { stay: true }); await kit.gate.stop(); await long(kit);
-  const device = await signedIn(kit), again = async ms => { await kit.gate.close(); kit.clock.at += ms; kit.gate = kit.make(); await kit.gate.resume(); return (await back(device)).status; };
-  assert.equal(await again(40 * MINUTE), 200);
-  assert.equal(await again(21 * MINUTE), 401);
-  assert.equal((await device.enter()).status, 200);
-  kit.clock.at += 6 * MINUTE;
-  assert.equal((await device.call("GET", "/api/all", touch)).status, 200); // this one is noted on the disk
-  assert.equal(await again(58 * MINUTE), 200);
-  assert.equal((await device.enter()).status, 200);
-  assert.equal(await again(-MINUTE), 401);
+  assert.equal(kit.gate.state().on, false);
 });
 
 test("with stay a device comes back by its key, also after the PC began anew, and tells the PC who is there", async t => {

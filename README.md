@@ -142,8 +142,8 @@ which seals the list of your devices; without one it does not turn on.
   most; the last choice is marked the next time, while its day is ahead. While it is on, the window and the menu beside the clock say so, with a button that turns
   it off and ends every session (in a narrow window, one press on the green light away).
 - **Each device is let in once, at the PC**, with a code and six digits to compare, and signs in with a key of its own plus a
-  fingerprint, face or PIN (or a phrase, if you allow it). It asks for that again after an hour without use, never for anything at the PC.
-  Within that hour whoever holds it unlocked is in. It may look only, or look, comment and answer, and you can remove it.
+  fingerprint, face or PIN (or a phrase, if you allow it). It asks for that once and then stays in while the access is on, so
+  whoever holds it unlocked is in. It may look only, or look, comment and answer, and you can remove it.
 - **An answer is saved only by your press.** What waits is named below the page, in a strip that the page cannot reach, and one press on **Salvar**
   saves it. If another answer or a new version came meanwhile, nothing is saved: Lume shows what changed, and your words stay.
 - **The questions of a main page are answered the same way.** The PC takes the answer only if that version is still the last one, the question

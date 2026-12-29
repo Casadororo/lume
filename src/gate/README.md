@@ -17,7 +17,7 @@ const gate = openGate({
   levels: ["read", "say"],   // every level that exists; each one is granted by itself, none contains another
   passkeyOnly: ["decide"],   // levels that a device with a phrase never has (this is the default)
   now, run,                  // only for tests: the clock on the wall and the one that only goes forward, () => milliseconds
-  stay: false,               // true: a device comes back by itself for a while, see `What it protects`
+  stay: false,               // true: a device stays in while the access is on, see `What it protects`
   tick, again,               // only for tests: milliseconds between two looks at what is on (5000), and between two tries of what waits (60000)
 });
 ```
@@ -94,7 +94,7 @@ await gate.start({ app: "lume", ask });
 - `touch()`: the person is there. Presses and keys on the page count by themselves; what happens inside a frame does not.
   Without `stay` the page signs itself out after 30 idle minutes, after 5 minutes hidden or asleep, and when the PC has not answered for 60 seconds.
   A request that no touch came before does not prolong the session, so a page that only refreshes itself still ends after 30 minutes.
-  With `stay` it is one hour without a touch, in all tabs together. Hidden, asleep or without a network does not count for itself. After 60 seconds of silence it goes off the screen, and comes back by itself when the PC answers: state `"again"`, then `"in"`, or `"out"` when the person is wanted.
+  With `stay` none of this ends it. After 60 seconds of silence it goes off the screen, and comes back by itself when the PC answers: state `"again"`, then `"in"`, or `"out"` when the person is wanted.
 - Errors are `GateError` with `code`, `status`, `retry` (seconds): `"no"` (not accepted; never says why), `"out"` (no session), `"level"`, `"wait"`,
   `"pc"` (go to the PC: `unblock`), `"off"`, `"proof"` (needs a passkey, and this device has a phrase), `"cancelled"`, `"short"` (a phrase needs 12 characters), `"missing"`, `"large"`, `"bad"`, `"failed"`, or the word of the app.
 
@@ -129,8 +129,8 @@ A route with `proof` answers 428 `{ error: "proof", nonce, what }`. The same req
 - Nothing is open without a session except the static files and the calls of pairing and signing in, and `here`.
 - A session needs the device key (made in the browser, cannot be exported, bound to name and port) and the person (passkey with fingerprint,
   face or PIN; or a phrase, when the PC allowed it). No cookies, no secret in an address, nothing kept by the browser's cache.
-- With `stay` the person is asked for once, and again after an hour without a touch or twelve hours in all. In between the device key alone opens a
-  session (`back`), also after the page was closed or the PC began anew, until `until`, `stop`, `leave` at the device, or its removal. With other rights set at the PC it comes back with those. A `leave` that the PC could not hear
+- With `stay` the person is asked for once in each time the access is on. From then on the device key alone opens a session (`back`), also after the
+  page was closed or the PC began anew, until `until`, `stop`, `leave` at the device, or its removal. With other rights set at the PC it comes back with those. A `leave` that the PC could not hear
   counts there only when that browser reaches it again. The price: whoever holds that device unlocked
   is in. A phrase that was tried too often shuts this way too. A route with `proof` asks for the person each time all the same.
 - Without `stay` a session lasts 30 idle minutes and 12 hours at most, by a clock that only goes forward. `until` goes by the clock on the wall.
