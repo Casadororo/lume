@@ -60,12 +60,14 @@ function sure() {
 }
 function rail() {
   const several = names().length > 1, fresh = now.notices.filter(x => x.unread).length;
-  const side = (v, name, n) => el("button", { "aria-pressed": String(sight() === v), onclick: () => {
-    if (sight() !== v) { view = v; draw(); $("#home").scrollTop = 0; }
+  const side = (v, name, n, d) => el("button", { "aria-pressed": String(sight() === v), onclick: () => {
+    if (sight() !== v) { if (d && !scope()) project = d.project; view = v; draw(); $("#home").scrollTop = 0; }
   } }, name, typeof n === "number" ? badge(n) : n);
   const choose = several ? el("button", { className: "bare where", onclick: projects }, el("span", {}, project || "Todos"),
     project ? null : badge(news("")), icon("down")) : null;
-  const sides = [nowNow() && side("now", "Agora", dot(nowNow())), mainNow() && side("main", "Principal", waiting(mainNow())), pages().length && side("pages", "Páginas", pages().filter(calls).length)].filter(Boolean);
+  // With all the projects in sight the same buttons stand there, and lead to the project whose page changed last.
+  const l = scope() ? [nowNow()].filter(Boolean) : now.nows, m = scope() ? [mainNow()].filter(Boolean) : now.list.filter(d => d.main);
+  const sides = [l.length && side("now", "Agora", dot(l.find(d => d.later) || l[0]), l[0]), m.length && side("main", "Principal", m.reduce((n, d) => n + waiting(d), 0), m[0]), pages().length && side("pages", "Páginas", pages().filter(calls).length)].filter(Boolean);
   const both = sides.length > 1 ? el("div", { className: "sides", role: "group", "aria-label": "O que mostrar" }, sides) : null;
   const bell = el("button", { className: "bare bell", onclick: notices, "aria-label": fresh ? `Avisos, ${fresh} novos` : "Avisos" },
     icon("bell"), el("span", {}, "Avisos"), badge(fresh, "Ainda não vistos"));

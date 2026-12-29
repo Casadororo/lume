@@ -67,8 +67,9 @@ function letterAll() { for (const h of document.querySelectorAll(".sign")) { con
 
 function rail() {
   const names = projects(), main = mainNow(), pages = all.filter(d => !d.main && (!scope() || d.project === scope())), news = p => all.filter(d => !p || d.project === p).reduce((n, d) => n + (d.main ? waiting(d) : calls(d) ? 1 : 0), 0);
-  const side = (v, name, n) => el("button", { "aria-pressed": String(sight() === v), onclick: () => { if (sight() === v) return; view = v; draw(); $("#home").scrollTop = 0; } }, name, typeof n === "number" ? (n ? el("span", { className: "count", title: "Para você ver ou responder" }, String(n)) : null) : n);
-  const sides = [nowNow() && side("now", "Agora", dot(nowNow())), main && side("main", "Principal", waiting(main)), pages.length && side("pages", "Páginas", pages.filter(calls).length)].filter(Boolean);
+  const side = (v, name, n, d) => el("button", { "aria-pressed": String(sight() === v), onclick: () => { if (sight() === v) return; if (d && !scope()) project = d.project; view = v; draw(); $("#home").scrollTop = 0; } }, name, typeof n === "number" ? (n ? el("span", { className: "count", title: "Para você ver ou responder" }, String(n)) : null) : n);
+  // With all the projects in sight the same buttons stand there, and lead to the project whose page changed last.
+  const l = scope() ? [nowNow()].filter(Boolean) : nows(), m = scope() ? [main].filter(Boolean) : all.filter(d => d.main), sides = [l.length && side("now", "Agora", dot(l.find(d => d.later) || l[0]), l[0]), m.length && side("main", "Principal", m.reduce((n, d) => n + waiting(d), 0), m[0]), pages.length && side("pages", "Páginas", pages.filter(calls).length)].filter(Boolean);
   const row = (p, name) => el("button", { "aria-current": project === p ? "page" : null, onclick: () => { project = p; shown = ""; view = ""; draw(); $("#home").scrollTop = 0; } }, name, news(p) ? el("span", { className: "count", title: "Para você ver ou responder" }, String(news(p))) : null);
   const item = (text, f, title) => el("button", { title, onclick: () => { $("#menu").hidePopover(); f(); } }, text);
   fill($("#top"), el("h1", {}, "Lume"), el("nav", { "aria-label": "Projetos" }, ...(names.length > 1 ? [row("", "Todos"), ...names.map(p => row(p, p))] : [])),

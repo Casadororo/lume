@@ -59,5 +59,7 @@ test("on a phone", { skip: !BROWSER && "BROWSER names no browser", timeout: 1000
   await p.eval('(s => { s.value = "1"; s.dispatchEvent(new Event("change")); })(document.querySelector("#home select"))'); await has("#home .state", "It closes tomorrow"); assert.equal(await p.eval('document.querySelectorAll("#home .tag").length'), 0); await p.tap("Voltar para a de agora"); await has("#home .state", "It closed");
   // two projects: each says where it is at the top of the list
   give(s, d, page({ title: "The other one" }), "q"); m.changed(); await until(() => p.eval('!!document.querySelector("#top .where")'), "the projects"); await p.tap("Todos"); if (await p.eval('document.querySelector("#sheet").open')) await p.tap("Todos os projetos"); await has("#home .nows", "The other one"); await has("#home .nows", "It closed"); if (SHOTS) await p.shot(path.join(SHOTS, "now-all.png"));
+  // the buttons stand there with all the projects in sight too, and lead to the one that changed last
+  assert.equal(await p.eval('document.querySelector("#foot .sides").innerText.replace(/\\s+/g, " ").trim()'), "Agora Páginas 1"); await p.tap("Agora"); await has("#home .state", "The other one"); assert.equal(await text("#top .where"), "q"); await p.tap("q"); await p.tap("Todos os projetos"); await has("#home .nows", "It closed");
   await p.eval('[...document.querySelectorAll("#home .nows button")].find(b => b.innerText.includes("The other one")).click()'); await has("#home .state", "The other one"); assert.deepEqual(p.errors, []);
 });
