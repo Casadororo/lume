@@ -208,6 +208,8 @@ test("in the browser: a device that stays is there again by itself, and leaving 
     "/app.js": { body: "import * as gate from '/gate.js'; globalThis.gate = gate; globalThis.seen = []; gate.onState(s => seen.push(s));"
       + "globalThis.err = p => p.then(() => 'fine', e => e.code); globalThis.ready = gate.start({ app: 'lume' });" },
   }); });
+  await kit.gate.stop();
+  await kit.gate.start({ host: "localhost", until: kit.clock.at + 24 * 3_600_000, wait: true });
   const { origin } = kit.gate.state(), { run, send } = await openBrowser(t), is = (what, ms = 10_000) => until(async () => await run("gate.state").catch(() => "") === what, ms);
   await send("WebAuthn.enable");
   const { authenticatorId } = await send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
@@ -229,9 +231,9 @@ test("in the browser: a device that stays is there again by itself, and leaving 
   await is("in");
   assert.equal(await run("gate.api('POST', '/api/nothing', {}).then(x => String(x), e => e.code)"), "null", "an answer with nothing in it is an answer");
   assert.ok(!(await run("seen")).includes("out"), "never asked");
-  // Hidden for days, asleep for days.
+  // Hidden and asleep for 50 minutes: it is there. After an hour the PC says whether the person is wanted.
   await run(`globalThis.shift = 0; const real = Date.now; Date.now = () => real() + shift; globalThis.cover = false; Object.defineProperty(document, "hidden", { get: () => cover });
-    globalThis.look = (h, hours = 0) => { shift += hours * 3600000; cover = h; document.dispatchEvent(new Event("visibilitychange")); }; look(true); look(false, 60); null`);
+    globalThis.look = (h, hours = 0) => { shift += hours * 3600000; cover = h; document.dispatchEvent(new Event("visibilitychange")); }; look(true); look(false, 50 / 60); null`);
   assert.equal(await run("gate.state"), "in");
   assert.equal(await run("err(gate.api('GET', '/api/all'))"), "fine");
   // The PC begins anew: gone for a moment, and there again without a press.
@@ -245,6 +247,12 @@ test("in the browser: a device that stays is there again by itself, and leaving 
   await is("in", 15_000);
   assert.equal(await run("err(gate.api('GET', '/api/all'))"), "fine");
   assert.ok(!(await run("seen")).includes("out"), "never asked");
+  await run("globalThis.halt = gate.stream(() => {}); null");
+  await until(() => kit.gate.sessions().some(x => x.there));
+  kit.clock.at += 61 * 60000;
+  await is("out");
+  await send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: true });
+  assert.equal(await run("err(gate.signIn())"), "fine", "from where the person is, with the finger alone");
   // The person leaves: then the finger is wanted again, also after a new visit.
   await run("gate.leave()");
   assert.equal(await run("gate.state"), "out");

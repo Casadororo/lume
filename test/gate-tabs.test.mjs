@@ -11,7 +11,10 @@ class Finger extends Passkey {
 let loaded = 0;
 
 async function world(t) {
-  const kit = await setUp(t, { stay: true, now: Date.now, run: () => performance.now() }), { origin } = kit.gate.state(), seen = [];
+  const kit = await setUp(t, { stay: true, now: Date.now, run: () => performance.now() }), seen = [];
+  await kit.gate.stop();
+  await kit.gate.start({ host: "localhost", until: Date.now() + 24 * 3_600_000, wait: true });
+  const { origin } = kit.gate.state();
   const w = { kit, calls: {}, fingers: 0, disk: new Map(), hidden: false, net: null, stuck: false, reloads: 0 };
   const set = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
   const halts = [], ticks = [];
@@ -145,6 +148,30 @@ test("an answer whose bytes never end, or stop half way, is asked for again, wit
   w.net = null;
   await is(cut, "in", 12_000); await is(hangs, "in", 12_000);
   assert.equal(w.fingers, 2);
+});
+
+test("after an hour a tab that nobody touched asks the PC: it is there again when another one was used, and else wants the finger", async t => {
+  const real = Date.now;
+  let shift = 0;
+  Date.now = () => real() + shift;
+  t.after(() => { Date.now = real; });
+  const w = await world(t), a = await w.tab();
+  await w.pair(a);
+  const b = await w.tab(), hour = 61 * 60_000;
+  await is(b, "in");
+  shift += hour / 2;
+  a.touch(); await a.api("GET", "/api/all");
+  shift += hour / 2;
+  w.show(false);
+  await wait(500);
+  await is(b, "in");
+  assert.equal(w.fingers, 2);
+  shift += hour;
+  w.show(false);
+  await is(a, "out"); await is(b, "out");
+  await b.signIn();
+  assert.equal(b.state, "in");
+  assert.equal(w.fingers, 3);
 });
 
 test("a call with a bound does not hang", async t => {

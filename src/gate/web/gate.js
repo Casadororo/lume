@@ -191,7 +191,10 @@ function watchPerson() {
  * Whether this page was left alone for too long: whoever holds the device now may be somebody else. A device that slept
  * ran no timer, so a long hole between two looks at the clock counts as hidden too.
  */
-const alone = () => !session.stays && (since(lastTouch) >= session.idle || since(ticked) >= HIDDEN || (hidden !== null && since(hidden) >= HIDDEN));
+const alone = () => since(lastTouch) >= session.idle || (!session.stays && (since(ticked) >= HIDDEN || (hidden !== null && since(hidden) >= HIDDEN)));
+
+/** Off the screen. Where the device stays in the PC decides: another tab may have been used meanwhile, and then this one is there again. */
+const away = () => (session.stays ? signedOut() : void leave());
 
 function tick() {
   const passed = ticked ? since(ticked) : 0;
@@ -201,12 +204,12 @@ function tick() {
     return;
   }
   // The PC ends the session by itself. This takes it off the screen too, when nothing is asked any more.
-  if (alone()) return void leave();
+  if (alone()) return void away();
   ticked = mark();
   // Time that was slept through is no silence of the PC: nobody listened.
   silent += Math.min(passed, 2 * TICK);
   // One that stays only goes off the screen: it comes back by itself when the PC answers.
-  if (silent >= SILENCE) return void (session.stays ? signedOut() : leave());
+  if (silent >= SILENCE) return void away();
   if (silent >= KNOCK || (state === "off" && session.stays && !document.hidden)) knock();
   if (touched && since(lastSent) > ALIVE) post("/gate/alive", {}).catch(() => {});
 }
@@ -227,7 +230,7 @@ function knock() {
 
 // Here and not in `start`, so that this is heard before anything the app does when the page is seen again.
 document.addEventListener("visibilitychange", () => {
-  if (session && alone()) leave();
+  if (session && alone()) away();
   hidden = document.hidden ? hidden ?? mark() : null;
   if (!hidden) hold = null; // the person is here and waits
   tryAgain();
@@ -352,12 +355,15 @@ export async function signIn(phrase) {
   const said = await post("/gate/enter", body);
   if (!!said.stays !== !!paired.stays || paired.leaving) await keep({ stays: !!said.stays, leaving: false });
   enter(said);
+  touch();
 }
 
 function enter(said) {
   session = { token: said.token, idle: said.idle, levels: said.levels, stays: !!said.stays };
   paired.name = said.name;
-  touch();
+  // Coming back by itself is no sign of a person: the time without one goes on from where it was, and the PC knows that.
+  touched = false;
+  lastTouch = { wall: Date.now() - (said.used ?? 0), run: performance.now() - (said.used ?? 0) };
   lastSent = ticked = mark();
   hidden = document.hidden ? mark() : null;
   silent = 0;
@@ -495,7 +501,7 @@ export async function forget() {
 // ---- what the app asks
 
 async function call(method, path, body, signal, within = ANSWER) {
-  if (session && alone()) leave();
+  if (session && alone()) away();
   if (!session) throw new GateError("out");
   const text = method === "GET" ? undefined : JSON.stringify(body ?? {});
   try {

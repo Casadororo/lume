@@ -11,6 +11,7 @@ import { bytesOf, checkNewPasskey, checkPasskey, same } from "./webauthn.mjs";
 
 const SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE;
 export const IDLE = 30 * MINUTE;
+export const AWAY = HOUR; // the same where a device stays in: after so long without the person it wants them again
 const LONGEST = 12 * HOUR, NONCE = MINUTE, CODE = 2 * MINUTE, ENROL = 5 * MINUTE;
 const MAX_SESSIONS = 5, MAX_PROOFS = 4, MAX_DEVICES = 20;
 const CODE_TRIES = 5, PHRASE_TRIES = 10;
@@ -111,7 +112,8 @@ async function stretched(phrase, salt) {
 }
 
 /**
- * `term()`: null, or what names the time for which the access was turned on. With it a session does not end by the clock, and a
+ * `term()`: null, or what names the time for which the access was turned on. With it a session ends only when the person has not
+ * touched the device for an hour or proved to be there for twelve, whichever tab it is; and until then a
  * device in which the person proved to be there comes back by its key alone (`comeBack`) while that name is the same: also when its page was
  * closed or the PC began anew. Turned off and on again is another one, and the person is asked for once more.
  * `place()` → { origin, rpId }. `ended(session)` is called for each session that ends. */
@@ -120,6 +122,7 @@ export function openSignIn({ app, vault, log, now, steady, place, levels, passke
   const buckets = new Map();    // device id -> Bucket
   const waits = new Map();      // device id -> when the next phrase may be tried
   const trying = new Set();     // devices whose phrase is being worked out
+  const people = new Map();     // device id -> { proved, used }: when the person last proved to be there, and last touched it
   const usedNonces = new Map(); // -> when it can be forgotten
   const nobody = generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.export({ format: "jwk" });
   let strangers = new Bucket(20, 3 * SECOND, steady);
@@ -322,7 +325,7 @@ export function openSignIn({ app, vault, log, now, steady, place, levels, passke
     if (!freshNonce(id, nonce) || !right || !device) throw failed("enter");
     usedNonces.set(nonce, steady() + NONCE);
     // The key was right, so this is no failure of a stranger: it is only asked for the person again.
-    if (term() === null || device.stays !== term() || device.wrong >= PHRASE_TRIES) throw no();
+    if (term() === null || device.stays !== term() || wanted(id) || device.wrong >= PHRASE_TRIES) throw no();
     return openSession(id, "back");
   }
 
@@ -366,10 +369,32 @@ export function openSignIn({ app, vault, log, now, steady, place, levels, passke
 
   // ---- sessions
 
+  /**
+   * When the person was last there. After a new beginning of the PC only the clock on the wall can tell, from the list. One that stands
+   * before what was noted tells nothing: then it is too long ago.
+   */
+  function person(id) {
+    if (!people.has(id)) {
+      const device = find(id), ago = at => (Number.isFinite(at) && at <= now() ? now() - at : Infinity);
+      people.set(id, { proved: steady() - ago(device?.proved), used: steady() - ago(device?.used) });
+    }
+    return people.get(id);
+  }
+  const wanted = id => steady() - person(id).used >= AWAY || steady() - person(id).proved >= LONGEST;
+
+  function used(id) {
+    person(id).used = steady();
+    // The disk needs it only for a new beginning, and not at every touch.
+    if (!(Math.abs(now() - find(id).used) < 5 * MINUTE)) change(id, d => { d.used = now(); });
+  }
+
+  /** `how`: "ok", the person proved to be there; or "back", the device came by itself, and that is no sign of a person. */
   function openSession(id, how = "ok") {
+    const stays = term() !== null, proved = how === "ok";
+    if (proved) people.set(id, { proved: steady(), used: steady() });
     const device = change(id, d => {
       d.last = now();
-      if (term() !== null) d.stays = term();
+      if (stays && proved) Object.assign(d, { stays: term(), proved: now(), used: now() });
       return d;
     });
     const mine = [...sessions.values()].filter(s => s.device === id);
@@ -382,10 +407,10 @@ export function openSignIn({ app, vault, log, now, steady, place, levels, passke
     sessions.set(session.key, session);
     log.add(device.name, "enter", how);
     changed();
-    return { token, name: device.name, levels: rights(session), how: device.how, idle: IDLE, stays: term() !== null };
+    return { token, name: device.name, levels: rights(session), how: device.how, idle: stays ? AWAY : IDLE, used: steady() - person(id).used, stays };
   }
 
-  const late = s => term() === null && (steady() - s.touched >= IDLE || steady() - s.begun >= LONGEST);
+  const late = s => (term() === null ? steady() - s.touched >= IDLE || steady() - s.begun >= LONGEST : wanted(s.device));
   const over = s => late(s) || !find(s.device);
 
   /**
@@ -429,7 +454,10 @@ export function openSignIn({ app, vault, log, now, steady, place, levels, passke
       end(session);
       return undefined;
     }
-    if (touched) Object.assign(session, { last: now(), touched: steady() });
+    if (touched) {
+      Object.assign(session, { last: now(), touched: steady() });
+      if (term() !== null) used(session.device);
+    }
     return session;
   }
 
