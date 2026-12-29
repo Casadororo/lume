@@ -40,6 +40,19 @@ test("a day on which the clock changes is one day", () => {
   try { assert.deepEqual(told("2026-03-30 00:30", "2026-03-29 00:30", "2026-03-28 23:30")[0], ["Ontem: 03-29 00:30", "Últimos 3 dias: 03-28 23:30"]); } finally { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; }
 });
 
+// only what the shelf asks of a page, to press its fold without a browser
+const el = (name, props = {}, ...kids) => ({ ...props, kids, setAttribute() {}, replaceChildren() {} }), none = () => ({ setAttribute() {}, append() {} });
+test("what was opened with one project alone stays open when a second one arrives", () => {
+  globalThis.document = { createElementNS: none };
+  const list = [page("2026-01-10 09:00"), { id: "today", at: new Date().toISOString() }], inSight = (...of) => globalThis.seenShelf(...of).sight().length;
+  const press = (...of) => globalThis.seenShelf(...of).draw({ el, card: d => d.id, wall: "", title: "" }).kids.find(k => k?.className === "fold").onclick();
+  try {
+    assert.equal(inSight("", list, "p"), 1); press("", list, "p"); assert.equal(inSight("", list, "p"), 2);
+    assert.equal(inSight("", list, ""), 2, "with all the projects in sight"); assert.equal(inSight("p", list, "p"), 2, "and in the tab of that one"); assert.equal(inSight("q", list, "q"), 1, "the other one is folded");
+    press("", list, ""); assert.equal(inSight("", list, ""), 1); assert.equal(inSight("p", list, "p"), 2, "what is folded where all are in sight leaves the project as it was");
+  } finally { globalThis.seenShelf.forget(); delete globalThis.document; }
+});
+
 const { BROWSER, LUME_TEST } = process.env;
 limit(120000);
 test("on a phone", { skip: !BROWSER && "BROWSER names no browser", timeout: 100000 }, async x => {
@@ -49,7 +62,7 @@ test("on a phone", { skip: !BROWSER && "BROWSER names no browser", timeout: 1000
   const p = await b.page({ scale: 1 }); await signIn(p, m); const cards = () => p.eval('[...document.querySelectorAll("#home .piece")].map(e => e.dataset.key.slice(2)).sort()'), fold = 'document.querySelector("#home .fold")';
   await until(() => p.eval(`!!${fold}`), "the old ones are folded"); assert.deepEqual([await cards(), await p.eval(`[${fold}.getAttribute("aria-expanded"), ${fold}.querySelector(".many").textContent]`)], [["morning"], ["false", "2"]], "one stands in the window, and a folded card is not built");
   await p.eval(`${fold}.focus(); ${fold}.click()`); assert.deepEqual([await cards(), await p.eval(`${fold}.getAttribute("aria-expanded")`)], [["aged", "morning", "older"], "true"]);
-  s.deliver({ project: "p", id: "new", title: "new", from: d }); m.changed(); await until(async () => (await cards()).includes("new") || p.eval('document.querySelector("#home .show").innerText.includes("new")'), "it arrived"); await wait(300);
-  assert.deepEqual(await p.eval(`[${fold}.getAttribute("aria-expanded"), document.activeElement === ${fold}]`), ["true", true], "what was open stays open, and keeps the keyboard");
+  s.deliver({ project: "q", id: "new", title: "new", from: d }); m.changed(); // a second project: what was opened with one alone stays open await until(async () => (await cards()).includes("new") || p.eval('document.querySelector("#home .show").innerText.includes("new")'), "it arrived"); await wait(300);
+  assert.deepEqual(await p.eval(`[${fold}.getAttribute("aria-expanded"), document.activeElement === ${fold}]`), ["true", true], "what was open stays open, and keeps the keyboard"); assert.ok((await cards()).includes("aged"));
   await p.eval(`${fold}.click()`); assert.equal((await cards()).includes("aged"), false);
 });

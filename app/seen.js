@@ -25,7 +25,8 @@ const seenParts = (list, now = new Date()) => {
 const seenShelf = (() => {
   const unfolded = new Set();
   const chevron = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); s.setAttribute("class", "chevron"); p.setAttribute("d", "M6 9l6 6 6-6"); s.append(p); return s; };
-  const make = (project, list) => {
+  // project: the one chosen, "" for all of them. sole: the only one there is, whose name what is opened is kept under too, so that it stays open when a second one arrives
+  const make = (project, list, sole = project) => {
     const { near, far, titled } = seenParts(list), pages = parts => parts.flatMap(p => p.list);
     return {
       // what is in sight, in the order it stands
@@ -35,7 +36,7 @@ const seenShelf = (() => {
         if (!list.length) return null;
         const part = named => p => [named ? el("h3", { className: "age" }, p.name) : null, el("div", { className: wall }, ...p.list.map(card))];
         const older = el("div", { id: "older" });
-        const fold = el("button", { className: "fold", "aria-controls": "older", onclick: () => { if (!unfolded.delete(project)) unfolded.add(project); set(); moved?.(); } },
+        const fold = el("button", { className: "fold", "aria-controls": "older", onclick: () => { const way = unfolded.has(project) ? "delete" : "add"; for (const key of [project, sole]) unfolded[way](key); set(); moved?.(); } },
           el("span", {}, "Mais antigas"), el("span", { className: "many" }, String(pages(far).length)), chevron());
         // a folded card is not built, so it loads no picture
         const set = () => { const open = unfolded.has(project); fold.setAttribute("aria-expanded", String(open)); older.hidden = !open; older.replaceChildren(...(open ? far.flatMap(part(true)) : []).filter(Boolean)); };

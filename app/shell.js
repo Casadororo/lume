@@ -160,7 +160,7 @@ function draw() {
   const mine = all.filter(d => !d.main && (!project || d.project === project)), fresh = mine.filter(d => d.isNew).sort((a, b) => b.weight - a.weight || b.at.localeCompare(a.at)), owed = mine.filter(owes), old = mine.filter(d => !calls(d)), wall = $("#home");
   if (!home.folder) { fill(wall, welcome()); letterAll(); paintFor(null); return; }
   if (!mine.length) { fill(wall, el("div", { className: "empty" }, sign("Nada foi entregue ainda"), el("p", {}, "No alto da janela, abra as Configurações, copie em “Agente” as instruções do agente e cole no CLAUDE.md do seu projeto. A partir daí, o que o agente entregar aparece aqui sozinho. O comando que ele usa:"), el("code", {}, 'lume deliver pasta-da-pagina --title "O que é"'))); letterAll(); paintFor(null); return; }
-  const seen = seenShelf(scope(), old), walk = () => { order = [...fresh, ...owed, ...seen.sight()]; }, every = [...fresh, ...owed, ...old]; walk();
+  const seen = seenShelf(project, old, scope()), walk = () => { order = [...fresh, ...owed, ...seen.sight()]; }, every = [...fresh, ...owed, ...old]; walk();
   const d = every.find(x => keyOf(x) === shown) || order[0], several = every.length > 1, back = holdFocus(wall); shown = keyOf(d); // the one in the window may be a folded one
   const shelf = (name, list, className, ...more) => (list.length && several ? el("section", { className: "shelf" }, el("header", {}, el("h2", {}, name), ...more), el("div", { className }, ...list.map(piece))) : null);
   fill(wall, el("section", { className: several ? "show" : "show alone" }, ...hero(d)), nowRows(), mains(),

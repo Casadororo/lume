@@ -179,7 +179,7 @@ export function draw() {
     if (await call("seen", { list: fresh.map(ref) })) load().catch(() => {});
   } }, "Marcar tudo como visto") : null;
   fill(home, lost, nowRows(), hero(d), mains(), shelf("Desde a última vez que você olhou", rest(fresh), "rows", seen),
-    shelf("Esperando a sua resposta", rest(owed), "rows"), globalThis.seenShelf(scope(), rest(old)).draw({ el, card: piece, wall: "wall grid", title: fresh.length || owed.length ? "Já vistas" : "Todas já vistas" }));
+    shelf("Esperando a sua resposta", rest(owed), "rows"), globalThis.seenShelf(project, rest(old), scope()).draw({ el, card: piece, wall: "wall grid", title: fresh.length || owed.length ? "Já vistas" : "Todas já vistas" }));
   letterAll(); paintFor(d); home.scrollTop = top; back();
 }
 export const any = main.any;
