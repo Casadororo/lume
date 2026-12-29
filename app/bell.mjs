@@ -23,11 +23,11 @@ function session(on) {
 export const boot = on => { if (!WINDOWS) return session(on); if (on !== undefined && app.isPackaged && !QUIET) app.setLoginItemSettings({ ...START, openAtLogin: !!on }); return app.isPackaged && app.getLoginItemSettings(START).openAtLogin; };
 
 const CUT = "Acesso de fora: o celular não chega", SHUT = { funnel: "O Lume desligou o acesso de fora", waits: "Acesso de fora fechado por enquanto" };
-// open() shows the app. window() is the window, if there is one. play() makes the sound. far: the access from afar, which has a sign here while it is on.
-export function bell({ open, window, play, far }) {
+// open() shows the app, and settings() its settings. window() is the window, if there is one. play() makes the sound. far: the access from afar, which has a sign here while it is on.
+export function bell({ open, settings, window, play, far }) {
   let tray = null, count = 0, rang = 0, said = "", afar = ""; const day = t => new Date(t).toLocaleDateString("pt-BR", { day: "numeric", month: "long" });
   const items = (on = far.sign()) => [ ...(on ? [{ label: on.cut ? CUT : on.again ? `Acesso de fora ligado até ${day(on.until)}` : "Acesso de fora ligado, só hoje", click: () => far.open() }, { label: "Desligar agora", click: () => far.off() }, { type: "separator" }] : SHUT[far.shut?.()] ? [{ label: `${SHUT[far.shut()]}: veja por quê`, click: () => far.open() }, { type: "separator" }] : []),
-    { label: count ? `Abrir o Lume (${count} ${count === 1 ? "novidade" : "novidades"})` : "Abrir o Lume", click: () => open() }, { type: "separator" },
+    { label: count ? `Abrir o Lume (${count} ${count === 1 ? "novidade" : "novidades"})` : "Abrir o Lume", click: () => open() }, { label: "Configurações", click: () => settings() }, { type: "separator" },
     { label: "Tocar um som quando chegar algo", type: "checkbox", checked: prefs().sound, click: i => { setPrefs({ sound: i.checked }); said = ""; menu(); } },
     { label: `Abrir junto com o ${WINDOWS ? "Windows" : "computador"}`, type: "checkbox", checked: boot(), click: i => { boot(i.checked); said = ""; menu(); } }, { type: "separator" },
     { label: "Sair", click: () => { setPrefs({ left: true }); app.quit(); } } ];
