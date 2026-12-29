@@ -30,6 +30,9 @@ What stands in quotes was written by a page or by whoever delivered it, not by t
 - **Choices inside the page.** What you pick stays marked and waits until you save it. "Good, but change something" opens a balloon beside it to write in.
 - **Comments at a point.** Click a spot, write, and the agent gets the element, the words around it and a picture.
 - **Unanswered pages wait for you.** A page you saw and did not answer waits in a row of its own.
+- **A page that says where the product is.** "Agora" tells what is being made now, what the next version has and what comes after, in the
+  words of the agent that leads the project. You only read it, on the PC or on the phone; it changes all day without a sound, and marks
+  what is new since you last looked.
 - **A main page per project** that grows: chapters, each piece with its earlier versions, open questions, and what you decided.
 - **Every version is kept** as it was delivered, in a folder of plain files that is yours.
 

@@ -1,4 +1,4 @@
-// main.json: the main page of a project, drawn by the app. One place says what it may hold, and a mistake is answered with its place.
+// main.json, the main page of a project, and now.json, its page "Agora": both drawn by the app. One place says what they may hold, and a mistake is answered with its place.
 import path from "node:path";
 import { createHash } from "node:crypto";
 
@@ -31,6 +31,35 @@ piece by piece. Only "title" and "chapters" are needed, and every text is plain 
 The person comments on a piece and answers the questions in the app. Read both with lume feedback, write what was decided under
 "decisions", and take the question out.`;
 
+// The page "Agora": where the product is, for the person who only reads it, often on a phone.
+export const NOW = "now.json";
+export const NOW_GUIDE = `lume now <folder>: the page "Agora" of the project, which tells the person in one minute where the product is, what is being made
+now and what comes next. They only read it, often on a phone. It changes many times a day: change the texts in now.json and deliver
+the folder again. It makes no sound and asks for nothing; the app keeps the earlier versions, and marks what is new or changed since
+the person last looked. The folder holds now.json and the pictures it names. Every text is plain text.
+
+{
+  "title": "The doors open on 14 March",                               the state of the product in one sentence
+  "text": "The dome is ready. The sign and the tickets are what is missing.",
+  "color": "#13614f",                                                  the colour of the project. Without it, that of the first picture
+  "path": [                                                            the way of the product, two to four stops
+    { "name": "Today: the dome, open for tests", "at": "done" },
+    { "name": "14 March: the opening night", "text": "The sign lit, and tickets on the phone", "at": "now" },
+    { "name": "Then: the night of the comet" }
+  ],
+  "parts": [{                                                          such as: being made now, what the next version has, what comes after
+    "name": "Being made now",  "text": "...",
+    "items": [{ "id": "ticket", "title": "A ticket with one thumb", "text": "You said that the form was long. It takes three taps
+                now, and the date fills itself in.", "picture": "img/ticket.webp" }]
+  }, { "name": "Where it goes", "text": "A part without items is a closing word, in a band of its own." }]
+}
+
+Write about the product, never about the work: no name of an agent, no test, file, branch or hour of a task. Say what is being made,
+why (the person's own words, when they asked for it) and what it changes for who uses the product. One or two sentences for each item, few
+items, and a picture wherever there is one. An item keeps its "id" while it lives, also when it goes from one part to another.
+Only one agent writes this page: the one that leads the project. Deliver it when the product changes: something began, was finished or
+was dropped, an answer of the person changed the way, a version closed. What waits for an answer goes in a page or in the main page.`;
+
 const ID = /^[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?$/, PICTURE = /\.(png|jpe?g|webp|gif|avif|svg)$/i, DAY = /^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)?)?$/;
 const SHAPES = {
   book: { title: "text!", line: "text", cover: "picture", chapters: "chapter[]!", questions: "question[]", decisions: "decision[]" },
@@ -42,10 +71,16 @@ const SHAPES = {
   question: { id: "id!", title: "text!", text: "text", meanwhile: "text", in: "chapter", open: "page", options: "option[]" },
   option: { id: "id!", name: "text!", text: "text", picture: "picture", ours: "yes" },
   decision: { on: "day!", what: "text!", said: "text", in: "chapter" },
+  now: { title: "text!", text: "text", cover: "picture", color: "color", path: "stop[]", parts: "part[]!" },
+  stop: { name: "text!", text: "text", at: "stage" },
+  part: { name: "text!", text: "text", items: "thing[]" },
+  thing: { id: "id!", title: "text!", text: "text", picture: "picture" },
 };
 
-// has(file) says whether the delivery holds it. Gives the book back, or throws with every mistake.
-export function parse(json, has) {
+const FILES = { book: FILE, now: NOW };
+// root: "book" for a main page, "now" for the page "Agora". has(file) says whether the delivery holds it. Gives the book back, or throws with every mistake.
+export function parse(json, has, root = "book") {
+  const FILE = FILES[root];
   let raw; try { raw = JSON.parse(json.replace(/^\uFEFF/, "")); } catch (e) { throw new Error(`${FILE} is not JSON: ${e.message}`); }
   const wrong = [], chapters = new Set((Array.isArray(raw?.chapters) ? raw.chapters : []).map(c => c?.id));
   const one = (v, kind, at) => {
@@ -56,6 +91,8 @@ export function parse(json, has) {
     if (kind === "text") return v.trim();
     if (kind === "id") return ID.test(v) ? v : bad(`is "${v}": use small letters, digits and "-", at most 50`);
     if (kind === "day") return DAY.test(v) ? v : bad(`is "${v}": use 2026-12-26 or 2026-12-26T15:50`);
+    if (kind === "color") return /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : bad(`is "${v}": use #13614f`);
+    if (kind === "stage") return ["done", "now", "next"].includes(v) ? v : bad(`is "${v}": use done, now or next`);
     if (kind === "chapter") return chapters.has(v) ? v : bad(`names a chapter that is not there: ${v}`);
     const [, file, rest] = /^([^?#]*)(.*)$/s.exec(v), name = path.posix.normalize(file.replaceAll("\\", "/"));
     if (kind === "picture" && !PICTURE.test(name)) return bad(`is no picture: ${v}`);
@@ -75,18 +112,20 @@ export function parse(json, has) {
     }
     return out;
   };
-  const book = shape(raw, "book", FILE), twice = (l, what) => { const seen = new Set(); for (const { id } of l || []) { if (id && seen.has(id)) wrong.push(`two ${what} are called ${id}`); seen.add(id); } };
-  twice(book.chapters, "chapters"); twice(book.chapters?.flatMap(c => c.pieces || []), "pieces"); twice(book.questions, "questions"); for (const q of book.questions || []) twice(q.options, `options of ${q.id}`);
+  const book = shape(raw, root, FILE), twice = (l, what) => { const seen = new Set(); for (const { id } of l || []) { if (id && seen.has(id)) wrong.push(`two ${what} are called ${id}`); seen.add(id); } };
+  twice(book.parts?.flatMap(p => p.items || []), "items"); twice(book.chapters, "chapters"); twice(book.chapters?.flatMap(c => c.pieces || []), "pieces"); twice(book.questions, "questions"); for (const q of book.questions || []) twice(q.options, `options of ${q.id}`);
   if (wrong.length) throw new Error(`${FILE} has ${wrong.length === 1 ? "a mistake" : `${wrong.length} mistakes`}:\n  ${wrong.slice(0, 12).join("\n  ")}${wrong.length > 12 ? `\n  and ${wrong.length - 12} more` : ""}`);
   return book;
 }
 // The same book as it is shown and told: every text of it in the letters that are drawn (flat, of store.mjs), so nothing in it reads one way
 // on the screen and another way to the agent. The paragraphs stay.
-export function drawn(book, flat) {
+export function drawn(book, flat, root = "book") {
   const text = (t, need) => t.split("\n").map(flat).join("\n").trim() || (need ? "(sem nenhuma letra visível)" : "");
   const shape = (v, kind) => Object.fromEntries(Object.entries(v).map(([k, x]) => { const rule = SHAPES[kind][k]; return [k, Array.isArray(x) ? x.map(y => shape(y, rule.replace(/\[.*/, ""))) : /^text!?$/.test(rule) && x ? text(x, rule.endsWith("!")) : x]; }));
-  return shape(book, "book");
+  return shape(book, root);
 }
 export const pagesOf = book => [...new Set([...book.chapters.flatMap(c => [...c.pages, ...c.pieces]), ...book.questions].map(x => x.open).filter(Boolean).map(p => p.split(/[?#]/)[0]))];
 // What a piece says and shows now, as one short word: another word means that it changed. Its older versions do not count.
 export const marksOf = (book, hash) => Object.fromEntries(book.chapters.flatMap(c => c.pieces).map(p => [p.id, createHash("sha256").update(JSON.stringify([p.title, p.text, p.open, p.delivery, p.details, p.picture && hash(p.picture)])).digest("hex").slice(0, 16)]));
+// The same for the page "Agora". An item that went to another part changed too: what was being made is there now.
+export const nowMarksOf = (page, hash) => Object.fromEntries(page.parts.flatMap(p => p.items.map(i => [i.id, createHash("sha256").update(JSON.stringify([p.name, i.title, i.text, i.picture && hash(i.picture)])).digest("hex").slice(0, 16)])));

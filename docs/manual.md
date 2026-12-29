@@ -5,8 +5,10 @@ abrir. A conversa continua no chat do Claude Code, e o app não precisa estar ab
 você tenha escolhido **Sair**.
 
 - **Desde a última vez que você olhou:** o que é novo ou mudou vem primeiro, grande, e a parede toma a cor dele. As setas ← e → passam para o próximo.
-- **Duas visões de cada projeto:** em **Páginas**, as entregas avulsas, para olhar uma vez. Em **Principal**, a página que fica e
-  cresce: os capítulos, cada peça com as versões de antes e o motivo de terem saído, as perguntas que esperam você e as decisões
+- **Três visões de cada projeto:** em **Páginas**, as entregas avulsas, para olhar uma vez. Em **Agora**, o resumo de em que ponto o
+  produto está: o que está sendo feito, o que a próxima versão já tem e o que vem depois. Ela é só para ler, muda várias vezes por dia sem
+  som nem número, e um ponto ao lado do nome diz que mudou desde que você olhou. A hora, no alto dela, abre como ela estava antes. Em
+  **Principal**, a página que fica e cresce: os capítulos, cada peça com as versões de antes e o motivo de terem saído, as perguntas que esperam você e as decisões
   com as suas palavras. Só o que mudou desde a sua última visita aparece marcado.
 - **Avisos:** quando algo chega, o Lume toca um som e põe o número de novidades no ícone, na barra de tarefas (no Ubuntu, no dock) e muda o que fica ao lado do relógio.
   O agente também manda recados, que ficam em **Avisos**, no alto da janela. O som é do próprio app e não depende das notificações do
@@ -94,6 +96,7 @@ quem fez o quê.
 ```
 Lume/
   <projeto>/
+    now/v1/  v2/           a página Agora: now.json, com as imagens dela
     main/v1/  v2/          a página principal: main.json, com as imagens e as páginas dela
     <entrega>/v1/  v2/     a página inteira de cada versão
     comentarios.md         o que você disse, para ler sem o app

@@ -1,6 +1,7 @@
 // The store is a folder anyone can read without the app:
 //   <project>/<delivery>/v<n>/                    the page of version n, whole, as it was delivered
 //   <project>/<delivery>/v<n>/.entrega.json       its title and text, and { path: sha256 }
+//   <project>/now/v<n>/                           the page "Agora" of the project: now.json (see book.mjs) with its pictures
 //   <project>/main/v<n>/                          the main page of the project: main.json (see book.mjs) with its pictures and pages
 //   <project>/.avisos.jsonl                      what the agent said with `lume notify`, one line each
 //   <project>/comentarios.md                      what the person said, to read
@@ -10,10 +11,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
-import { FILE, drawn, marksOf, pagesOf, parse } from "./book.mjs";
+import { FILE, NOW, drawn, marksOf, nowMarksOf, pagesOf, parse } from "./book.mjs";
 import { folder } from "./where.mjs";
 
-export const MAX_BYTES = 1024 ** 3, MAX_FILES = 20000;
+export const MAX_BYTES = 1024 ** 3, MAX_FILES = 20000; const NOWS = 100; // how many versions of the page "Agora" are told of
 const NAME = /^[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?$/;
 const DEVICE = /^(?:con|prn|aux|nul|com\d|lpt\d)$/; // Windows keeps these for itself, and a folder with such a name can hardly be opened or removed
 const TYPES = /^(?:png|jpe?g|webp|gif|avif)$/, HASH = /^[0-9a-f]{64}$/;
@@ -155,16 +156,16 @@ export class Store {
     const { files, ...rest } = v; rest.count = Object.keys(files).length; this.heads.set(k, { at: at(), head: rest }); return rest;
   }
 
-  // The main page of version n, and for each of its pieces the word that says what it is now.
+  // The main page of version n, or the page "Agora", and for each of its pieces the word that says what it is now.
   book(project, id, n) {
     const k = `${project}/${id}/${n}`; if (this.books.has(k)) return this.books.get(k);
-    const v = this.head(project, id, n)?.main && this.version(project, id, n); if (!v) return null;
-    let made = null; try { const book = parse(fs.readFileSync(path.join(this.dir(project, id, n), FILE), "utf8"), f => Object.hasOwn(v.files, f)); made = { book: drawn(book, flat), marks: marksOf(book, f => v.files[f]) }; } catch { /* changed by hand, and it does not hold together any more */ }
+    const h = this.head(project, id, n), v = (h?.main || h?.now) && this.version(project, id, n); if (!v) return null; const has = f => Object.hasOwn(v.files, f), text = f => fs.readFileSync(path.join(this.dir(project, id, n), f), "utf8");
+    let made = null; try { const book = v.now ? parse(text(NOW), has, "now") : parse(text(FILE), has); made = v.now ? { book: drawn(book, flat, "now"), marks: nowMarksOf(book, f => v.files[f]) } : { book: drawn(book, flat), marks: marksOf(book, f => v.files[f]) }; } catch { /* changed by hand, and it does not hold together any more */ }
     this.books.set(k, made); return made;
   }
 
-  // from: a folder, one page, or nothing when there is only something to run. main: the folder is the main page of the project.
-  deliver({ project, id, title, text = "", from, open, cover, run, weight = 0, main = false, quiet = false, now = new Date() }) {
+  // from: a folder, one page, or nothing when there is only something to run. main: the folder is the main page of the project. page: "now" when it is its page "Agora".
+  deliver({ project, id, title, text = "", from, open, cover, run, weight = 0, main = false, page, quiet = false, now = new Date() }) {
     named(project, "project"); let book;
     if (main) {
       if (!from || !fs.statSync(from, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`give the folder that holds ${FILE}`);
@@ -172,11 +173,17 @@ export class Store {
       const have = new Map(Store.files(from)); book = parse(fs.readFileSync(at, "utf8"), f => have.has(f));
       for (const page of pagesOf(book)) { const gone = Store.missing([...have], page); if (gone.length) throw new Error(`${page} names files that are not in the folder: ${gone.slice(0, 8).join(", ")}${gone.length > 8 ? ` and ${gone.length - 8} more` : ""}`); }
       id ||= "main"; title = book.title; text = book.line || ""; cover ||= book.cover && !/\.svg$/i.test(book.cover) ? book.cover : undefined;
-    } id = named(id || slug(title || ""), "id");
+    }
+    const agora = page === "now"; if (agora) {
+      if (!from || !fs.statSync(from, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`give the folder that holds ${NOW}`);
+      const at = path.join(from, NOW); if (!fs.existsSync(at)) throw new Error(`there is no ${NOW} in ${from}. See lume now --help`);
+      const have = new Set(Store.files(from).map(([r]) => r)), what = parse(fs.readFileSync(at, "utf8"), f => have.has(f), "now"); id = "now"; title = what.title; text = what.text || ""; cover = undefined;
+    }
+    id = named(id || slug(title || ""), "id");
     if (!title?.trim()) throw new Error("a delivery needs a title"); if (flat(title).length > 300) throw new Error(`the title has ${flat(title).length} characters, and there is room for 300`);
     if (!from && !run) throw new Error("nothing to deliver: give a folder, a page or --run");
     let files = [];
-    if (main) files = Store.files(from);
+    if (main || agora) files = Store.files(from);
     else if (from) {
       const st = fs.statSync(from, { throwIfNoEntry: false }); if (!st) throw new Error(`there is no ${from}`);
       if (st.isFile()) { files = [[path.basename(from), path.resolve(from)]]; open ||= path.basename(from); }
@@ -190,10 +197,11 @@ export class Store {
     const inside = cover && new Map(files).get(cover.replaceAll("\\", "/")), picture = cover ? inside || cover : null;
     if (picture && (!/\.(png|jpe?g|webp|gif|avif)$/i.test(picture) || !fs.existsSync(picture))) throw new Error(`the cover ${cover} is no picture that exists`);
     const covered = picture && fs.readFileSync(picture), at = this.known(project, id);
-    const meta = { title: flat(title), text: text.trim(), open: from && !main ? open : null, run: run || null, weight: Number(weight) || 0,
-      cover: covered ? { hash: hashOf(covered), type: path.extname(picture).slice(1).toLowerCase() } : null, ...(main && { main: true }), files: {} };
+    const meta = { title: flat(title), text: text.trim(), open: from && !main && !agora ? open : null, run: run || null, weight: Number(weight) || 0,
+      cover: covered ? { hash: hashOf(covered), type: path.extname(picture).slice(1).toLowerCase() } : null, ...(main && { main: true }), ...(agora && { now: true }), files: {} };
     for (const [r, f] of files) meta.files[r] = hashOf(fs.readFileSync(f));
     const last = this.versions(project, id).at(-1), before = last && this.version(project, id, last);
+    if (before && !!before.now !== agora) throw new Error(agora ? `${project} has another delivery called "now": the page needs that name` : `${project}/${id} is the page "Agora" of the project: take another --id`);
     if (before) { const { at: _a, n: _n, quiet: _q, ...rest } = before; if (JSON.stringify(rest) === JSON.stringify(meta)) return { project, id, n: last, same: true }; }
     const coming = path.join(this.own, "chegando"), part = path.join(coming, randomUUID()); fs.mkdirSync(part, { recursive: true });
     for (const e of fs.readdirSync(coming)) try { if (Date.now() - fs.statSync(path.join(coming, e)).mtimeMs > 864e5) sweep(path.join(coming, e)); } catch { /* gone meanwhile */ } // what a delivery that was cut short left
@@ -211,9 +219,16 @@ export class Store {
     } finally { sweep(part); }
   }
 
+  // The page "Agora" of each project. It changes many times a day, so it stands in no list and makes no notice, and only its last versions are told of.
+  nows() {
+    const out = [];
+    for (const project of dirs(this.root)) { const all = this.versions(project, "now"), v = all.length && this.head(project, "now", all.at(-1)); if (v?.now) out.push({ ...v, project, id: "now", versions: all.slice(-NOWS).map(n => this.head(project, "now", n)).filter(Boolean).map(({ n, at, title }) => ({ n, at, title })) }); }
+    return out.sort((a, b) => b.at.localeCompare(a.at));
+  }
   list() {
     const out = [];
     for (const project of dirs(this.root)) for (const id of dirs(path.join(this.root, project))) {
+      if (id === "now" && this.head(project, id, this.versions(project, id).at(-1))?.now) continue;
       const all = this.versions(project, id).map(n => this.head(project, id, n)).filter(Boolean), v = all.at(-1); if (!v) continue;
       out.push({ ...v, project, id, versions: all.map(({ n, at, title }) => ({ n, at, title })) });
     }

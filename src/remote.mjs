@@ -16,14 +16,16 @@ const deliveryOf = d => {
   const all = { ...pick(d, "project", "id", "n", "at", "title", "text", "weight", "isNew"), versions: d.versions.map(v => pick(v, "n", "at", "title")), open: !!d.open, runs: !!d.run, cover: !!d.cover };
   return d.main ? { ...all, main: true, ...pick(d, "marks", "questions", "later", "broken") } : { ...all, ...pick(d, "first", "waits", "lacks", "passed", "left", "drawn") };
 };
+// The page "Agora" of a project, which is only read. later: this version was not looked at yet.
+const nowOf = d => ({ ...pick(d, "project", "id", "n", "at", "title", "marks", "later"), versions: d.versions.map(v => pick(v, "n", "at")) });
 const lineOf = l => ({ ...pick(l, "id", "at", "kind", "delivery", "version", "key", "value", "question", "choice", "text", "page", "piece", "shot", "read"),
   ...(sender(l) && { from: sender(l) }), ...(l.where && { where: pick(l.where, "near") }) });
 const noticeOf = x => pick(x, "key", "n", "kind", "project", "id", "at", "title", "text", "unread");
 
 // app: what app/main.mjs does already for its own window, given as functions, so both do the same:
 //   store()              the Store that is open now, or null
-//   list() said() notices()   what its window shows
-//   book(d)              the main page of a version, or null
+//   list() nows() said() notices()   what its window shows
+//   book(d)              the main page of a version, or its page "Agora", or null
 //   drawing(d)           the file with the picture the app took of a page
 //   type(file)           its kind
 //   looked([d]) visited(d) saw(d, ids | null) readNotices() pass(d, on)   what the person has seen
@@ -50,15 +52,15 @@ export function answerCalls(gate, app, addressOf) {
   // ---- look ----
   const read = (method, at, run, more) => gate.route(method, `/api/${at}`, { level: "read", ...more }, run);
   read("GET", "all", () => {
-    if (!app.store() || !fs.existsSync(app.store().root)) return { list: [], said: {}, notices: [], shut: true }; // the folder is not there, or none was chosen
-    return { list: app.list().map(deliveryOf), said: Object.fromEntries(Object.entries(app.said()).map(([p, l]) => [p, l.map(lineOf)])), notices: app.notices().map(noticeOf) };
+    if (!app.store() || !fs.existsSync(app.store().root)) return { list: [], nows: [], said: {}, notices: [], shut: true }; // the folder is not there, or none was chosen
+    return { list: app.list().map(deliveryOf), nows: app.nows().map(nowOf), said: Object.fromEntries(Object.entries(app.said()).map(([p, l]) => [p, l.map(lineOf)])), notices: app.notices().map(noticeOf) };
   });
   read("GET", "book/:project/:id/:n", ctx => app.book(inPath(ctx.params)));
   read("GET", "cover/:project/:id/:n", ctx => { const d = inPath(ctx.params); return picture(ctx, app.store().cover(d.project, d.id, d.n)); });
   read("GET", "drawn/:project/:id/:n", ctx => picture(ctx, app.drawing(inPath(ctx.params))));
   read("GET", "shot/:project/:file", ctx => picture(ctx, app.store()?.shot(ctx.params.project, ctx.params.file)));
-  read("GET", "file/:project/:id/:n/*path", ctx => { // the pictures of a main page
-    const d = inPath(ctx.params); gone(app.store().head(d.project, d.id, d.n).main); return picture(ctx, app.store().file(d.project, d.id, d.n, ctx.params.path));
+  read("GET", "file/:project/:id/:n/*path", ctx => { // the pictures of a main page, and of the page "Agora"
+    const d = inPath(ctx.params), h = app.store().head(d.project, d.id, d.n); gone(h.main || h.now); return picture(ctx, app.store().file(d.project, d.id, d.n, ctx.params.path));
   });
   read("POST", "open", ctx => {
     const d = exact(ctx.body), store = app.store(), v = store.head(d.project, d.id, d.n), open = v.main ? ctx.body.page : v.open;

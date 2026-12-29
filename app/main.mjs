@@ -12,7 +12,7 @@ import { PAGES, openConnect } from "../src/connect.mjs"; import { APP, program }
 import { RULES } from "../src/agent.mjs";
 import { client } from "../src/client.mjs";
 import { entry } from "../src/entry.mjs";
-import { keyOf, notices } from "../src/notices.mjs";
+import { keyOf, notices, nowsOf, sawNow } from "../src/notices.mjs";
 import { answerCalls } from "../src/remote.mjs";
 import { LIMITS, answerOf, asWritten, asked, choiceNow, newest, pageIn, placeOf as spotOf, prose, readable, room, same, sayAnswers, sayChoice, sayComment, sayOnPiece, word } from "../src/say.mjs";
 import { Store, chosen, flat, isName } from "../src/store.mjs";
@@ -55,7 +55,7 @@ function delivered(request) {
   let p = pathOf(url); if (!p || p.endsWith("/")) p += "index.html";
   const f = store.file(d.project, d.id, d.n, p); return f ? send(f, type(p), request, { "cache-control": "no-cache" }) : none();
 }
-const SHELL = new Set(["index.html", "shell.js", "shell.css", "main-view.js", "main-view.css", "far.js", "far.css", "connect.js", "connect.css", "archivo.woff2", "strip.html", "strip.js", "strip.css", "note.html", "note.js", "sound.wav"]);
+const SHELL = new Set(["index.html", "shell.js", "shell.css", "main-view.js", "main-view.css", "now.js", "now.css", "far.js", "far.css", "connect.js", "connect.css", "archivo.woff2", "strip.html", "strip.js", "strip.css", "note.html", "note.js", "sound.wav"]);
 function own(request) {
   const url = new URL(request.url), p = pathOf(url), [kind, name, ext, n, ...rest] = p.split("/");
   if (SHELL.has(p)) return send(path.join(here, p), type(p), request, { "cache-control": "no-store" });
@@ -70,7 +70,7 @@ function own(request) {
 }
 
 // The open folder, and in it the last version of each delivery that was opened. seen.main has, for each main page, the word of each piece that was seen (see marksOf);
-// seen.words how many of the notices of each project were read; seen.told the last version that rang.
+// seen.now what stood in the page "Agora" of each project when the person last looked (see notices.mjs); seen.words how many of the notices of each project were read; seen.told the last version that rang.
 let store = null, seen = {}, watcher = null, soon, lost = "";
 // A file that the app writes for itself, beside the deliveries. What the disk refuses is tried again every two seconds, and the app goes on with what it
 // has in its memory: a disk that is full, or a program that holds the file, stops no delivery. soon(): at most 200 ms after the first change.
@@ -146,12 +146,13 @@ function news(d) {
   return { isNew: !was, marks: was ? Object.fromEntries(Object.entries(b.marks).filter(([id, word]) => was[id] !== word).map(([id]) => [id, was[id] ? "changed" : "new"])) : {}, questions: asked(b.book) };
 }
 function saw(d, ids) {
+  if (store.head(d.project, d.id, d.n)?.now) { if (sawNow(store, seen, d)) remember(); return; }
   const b = store.book(d.project, d.id, store.list().find(x => x.project === d.project && x.id === d.id)?.n); if (!b) return; const k = `${d.project}/${d.id}`, was = ((seen.main ||= {})[k] ||= {}); let some = false;
   for (const id of ids || Object.keys(b.marks)) if (Object.hasOwn(b.marks, id) && was[id] !== b.marks[id]) { was[id] = b.marks[id]; some = true; } if (some) remember();
 }
 const looked = l => { for (const d of l) seen[keyOf(d)] = Math.max(seen[keyOf(d)] || 0, d.n); remember(); tell("changed"); };
 const visited = d => { const k = keyOf(d); if (store.head(d.project, d.id, d.n)?.main && (seen[k] || 0) < d.n) { seen[k] = d.n; remember(); } };
-const bookOf = d => { const b = store.book(d.project, d.id, d.n); if (b && !seen.main?.[keyOf(d)]) saw(d); return b?.book || null; };
+const bookOf = d => { const b = store.book(d.project, d.id, d.n); if (b && !seen.main?.[keyOf(d)] && !store.head(d.project, d.id, d.n).now) saw(d); return b?.book || null; };
 const readNotices = () => { let some = false; for (const p of store?.projects() || []) { const n = store.notes(p).length; if (n > (seen.words?.[p] || 0)) { (seen.words ||= {})[p] = n; some = true; } } if (some) remember(); };
 const pass = (d, on) => { seen.passed ||= {}; if (on) seen.passed[keyOf(d)] = { n: d.n, given: held(d) }; else delete seen.passed[keyOf(d)]; remember(); tell("changed"); };
 const heardOf = () => notices(store, seen).filter((x, i) => x.unread || i < 30);
@@ -164,7 +165,7 @@ let far = null, leaving = false, spreading; const TEST = QUIET && !!process.env.
 const sealed = () => safeStorage.isEncryptionAvailable() && (process.platform !== "linux" || safeStorage.getSelectedStorageBackend() !== "basic_text");
 function openFar() {
   if (!sealed()) return; const view = client({ store: () => store, type }), problem = e => console.error("access from afar:", e.message), ports = TEST && process.env.LUME_GATE_PORTS?.split(",").map(Number);
-  const calls = gate => answerCalls(gate, { store: () => store, list: listed, said, notices: heardOf, book: bookOf, drawing, type, looked, visited, saw, readNotices, pass, changed: () => tell("changed") }, view.addressOf);
+  const calls = gate => answerCalls(gate, { store: () => store, list: listed, nows: () => nowsOf(store, seen), said, notices: heardOf, book: bookOf, drawing, type, looked, visited, saw, readNotices, pass, changed: () => tell("changed") }, view.addressOf);
   const run = QUIET ? (args, ms) => new Promise(y => { if (!app.emit("lume:tailscale", args, ms, y)) y({ none: true }); }) : program; // a test never starts the Tailscale of this PC: it answers itself, or there is none
   try { far = openConnect({ run, file: path.join(data(), "acesso"), mark: path.join(beside(), "acesso-retirados"), seal: t => safeStorage.encryptString(t), unseal: b => safeStorage.decryptString(b), ports: ports || undefined, localhost: TEST, files: view.files, serve: view.serve, calls, problem, changed: () => { ringer.mark(); tell("far"); } }); } catch (e) { problem(e); return; }
   far.resume().catch(problem); app.on("will-quit", e => { const last = far.quit(); if (last) { leaving = true; e.preventDefault(); last.finally(() => setTimeout(() => app.quit(), 20)); } }); // the windows are closed by then. Not in the same turn: Electron does not hear a quit while it is still at this one
@@ -465,7 +466,7 @@ nativeTheme.on("updated", () => { if (win && !win.isDestroyed()) win.setTitleBar
 // Only the shell may ask for these.
 const ask = (name, f) => ipcMain.handle(name, (e, ...a) => { if (!win || e.sender !== win.webContents || !e.senderFrame?.url.startsWith("lume://app/")) throw new Error("not for you"); return f(...a); });
 const known = d => { if (!d || !isName(d.project) || !isName(d.id) || !Number.isInteger(d.n)) throw new Error("no such delivery"); return d; };
-ask("all", () => (store ? { folder: store.root, list: listed(), said: said(), pending: waiting().map(([key, x]) => ({ key: flat(key), id: key, ...x, text: textOf(now, key, x, store.answers(now.project, now.id, now.n).get(key)) })), left: now ? spare(now, waiting()).map(([slot, w]) => ({ slot, text: w.text, about: w.stood ? `Estava antes em “${w.question}”` : `Escrito para “${w.question || ""}”${w.choice ? `, “${w.choice}”` : ""}` })) : [], notices: heardOf(), far: far?.sign(), farShut: far?.shut(), bell: { sound: prefs().sound, boot: boot() } } : { folder: null, lost, usual: usual(), exists: Store.is(usual()), list: [], said: {}, far: far?.sign(), farShut: far?.shut() }));
+ask("all", () => (store ? { folder: store.root, list: listed(), nows: nowsOf(store, seen), said: said(), pending: waiting().map(([key, x]) => ({ key: flat(key), id: key, ...x, text: textOf(now, key, x, store.answers(now.project, now.id, now.n).get(key)) })), left: now ? spare(now, waiting()).map(([slot, w]) => ({ slot, text: w.text, about: w.stood ? `Estava antes em “${w.question}”` : `Escrito para “${w.question || ""}”${w.choice ? `, “${w.choice}”` : ""}` })) : [], notices: heardOf(), far: far?.sign(), farShut: far?.shut(), bell: { sound: prefs().sound, boot: boot() } } : { folder: null, lost, usual: usual(), exists: Store.is(usual()), list: [], said: {}, far: far?.sign(), farShut: far?.shut() }));
 ask("start", async other => {
   let dir = usual();
   if (other) { const r = await dialog.showOpenDialog(win, { title: "Onde ficam as entregas", buttonLabel: "Usar esta pasta", defaultPath: store ? path.dirname(store.root) : app.getPath("documents"), properties: ["openDirectory", "createDirectory"] }); if (r.canceled) return ""; try { dir = home(r.filePaths[0]); } catch (e) { return `Não consegui ler esta pasta. ${e.message}`; } }

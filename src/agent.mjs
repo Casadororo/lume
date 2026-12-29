@@ -20,6 +20,12 @@ O que é permanente vai na página principal do projeto, com \`lume main <pasta>
 versões de antes, as perguntas que esperam o dono e as decisões com as palavras dele. Uma entrega avulsa é para olhar uma vez; a
 principal, para voltar. Entregue-a de novo quando algo nela mudar. \`lume main --help\` mostra o formato.
 
+A página Agora, com \`lume now <pasta>\`, é o resumo que o dono lê no celular para saber em que ponto o produto está: o que está
+sendo feito agora e por quê, o que a próxima versão já tem e o que vem depois. Só um agente a escreve: o que coordena o projeto. Quem
+trabalha para ele não mexe nela. Ela fala do produto, e nunca do trabalho: sem nome de agente, teste, arquivo ou horário de tarefa, e
+sem pergunta. Entregue-a de novo a cada mudança no produto (uma demanda começou, terminou ou caiu, uma resposta do dono mudou o rumo,
+uma versão fechou); ela não toca som. \`lume now --help\` mostra o formato.
+
 Cada entrega já avisa o dono, com um som e um número no ícone do Lume, então entregue quando estiver pronto para olhar, e não a cada passo; um conserto
 pequeno vai com \`--quiet\`. Quando precisar do dono sem ter o que entregar (uma decisão que trava o trabalho, o fim de algo
 demorado), mande \`lume notify "o que você precisa dele"\`, com \`--id <entrega>\` se houver uma página para abrir.

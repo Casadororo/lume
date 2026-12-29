@@ -8,7 +8,7 @@ import * as words from "../app/remote/words.js";
 import { client } from "../src/client.mjs";
 import { stood } from "../src/entry.mjs";
 import { openGate } from "../src/gate/gate.mjs";
-import { keyOf, notices } from "../src/notices.mjs";
+import { keyOf, notices, nowsOf } from "../src/notices.mjs";
 import { answerCalls } from "../src/remote.mjs";
 import * as kept from "../src/say.mjs";
 import { Store, chosen, flat, sweep } from "../src/store.mjs";
@@ -29,7 +29,7 @@ async function setUp(t) {
   store.note("p", "Look at this", "one"); const seen = {}, note = (what, ...a) => { did.push([what, ...a]); };
   let open = store; const gate = openGate({ app: "lume", file: path.join(root, "devices"), port: 0, levels: ["read", "say"], passkeyOnly: [], seal, unseal }), view = client({ store: () => open, type }), problems = []; gate.on("problem", e => problems.push(e));
   // what the app adds for its own window has a path or two in it, and more may come
-  answerCalls(gate, { store: () => open, type, list: () => store.list().map(d => ({ ...d, isNew: true, waits: 1, marks: {}, questions: [], folder: root, extra: root })), said: () => ({ p: store.feedback("p").map(l => ({ ...l, extra: root })) }), notices: () => notices(store, seen).map(x => ({ ...x, extra: root })),
+  answerCalls(gate, { store: () => open, type, list: () => store.list().map(d => ({ ...d, isNew: true, waits: 1, marks: {}, questions: [], folder: root, extra: root })), nows: () => nowsOf(store, seen).map(d => ({ ...d, folder: root, extra: root })), said: () => ({ p: store.feedback("p").map(l => ({ ...l, extra: root })) }), notices: () => notices(store, seen).map(x => ({ ...x, extra: root })),
     book: d => store.book(d.project, d.id, d.n)?.book || null, drawing: d => path.join(root, `${d.id}.png`), looked: l => note("looked", ...l.map(keyOf)), visited: d => note("visited", keyOf(d)), saw: (d, ids) => note("saw", keyOf(d), ids), readNotices: () => note("read"), pass: (d, on) => note("pass", keyOf(d), on), changed: () => note("changed") }, view.addressOf);
   gate.files(view.files); gate.pages({ port: 0, serve: view.serve }); await gate.start({ host: "localhost", until: Date.now() + 36e5 });
   const asked = []; gate.on("asks", x => asked.push(x)); const kit = { gate, asked, store, root, run, did, problems, call: (...a) => callOf(gate.state().origin, ...a), shut: () => { open = null; } };
@@ -63,7 +63,7 @@ test("what is told holds no path of the disk and no program", async t => {
   for (const x of [all, book]) for (const bad of [kit.root, JSON.stringify(kit.root).slice(1, -1), "secret-tool", "vault", "#a > b"]) assert.ok(!x.body.includes(bad), bad);
   const one = all.json.list.find(x => x.id === "one"); assert.deepEqual(Object.keys(one).sort(), ["at", "cover", "id", "isNew", "n", "open", "project", "runs", "text", "title", "versions", "waits", "weight"]); assert.deepEqual([one.runs, one.open, one.cover], [true, true, true]);
   assert.deepEqual(Object.keys(all.json.notices[0]).sort(), ["at", "id", "key", "kind", "n", "project", "text", "title", "unread"]); const [l] = all.json.said.p; assert.deepEqual([l.text, l.from, l.where], ["bom", "Celular", { near: "Fire" }]); assert.equal("extra" in l, false);
-  kit.shut(); assert.deepEqual((await d.get("all")).json, { list: [], said: {}, notices: [], shut: true }, "that the folder does not open is told, and not which one"); assert.equal((await d.post("comment", { ...ONE, text: "x" })).status, 404, "no folder is open"); assert.deepEqual(kit.problems, []);
+  kit.shut(); assert.deepEqual((await d.get("all")).json, { list: [], nows: [], said: {}, notices: [], shut: true }, "that the folder does not open is told, and not which one"); assert.equal((await d.post("comment", { ...ONE, text: "x" })).status, 404, "no folder is open"); assert.deepEqual(kit.problems, []);
 });
 
 test("pictures: only those of the list, of a comment and of a main page", async t => {
