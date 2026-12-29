@@ -59,7 +59,7 @@ async function farAway(win, js) {
   assert.match(await drops(), /^LigadoHá (menos de um minuto|\d+ min) · desliga à meia-noiteAparelhosCelular de testeaberto agoraDesligar o acessoGerenciar aparelhos$/); await shot("9-drop-on");
   assert.ok(await js("(r => r.left >= 0 && r.right <= innerWidth && r.width === 320 && r.top >= farLight().getBoundingClientRect().bottom)(farDrop.getBoundingClientRect())"), "under the light, whole");
   await click(...await middle()); await until(async () => !(await isOpen()), "a second press closes it"); await click(...await middle()); await until(isOpen, "again"); await wait(200); await key("Escape"); await until(async () => !(await isOpen()) && await lit(), "Esc closes it, and the keyboard is on the light");
-  await open(); await wait(200); await click(30, 300); await until(async () => !(await isOpen()) && await lit(), "a press elsewhere closes it, and the keyboard is on the light");
+  await open(); await wait(200); await click(...await js("(r => [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)])(document.querySelector('#top h1').getBoundingClientRect())")); await until(async () => !(await isOpen()), "a press on the name, where nothing takes the keyboard, closes it"); await until(lit, "and the keyboard is on the light");
   // how long, in words, and it goes on counting while the dropdown is open
   assert.deepEqual(await js("[farFor(3e4), farFor(130 * 6e4), farFor(2 * 36e5), farFor(27 * 36e5), farFor(3 * 36e5 + 6e4, true), farFor(50 * 36e5, true)]"), ["menos de um minuto", "2 h 10 min", "2 h", "1 dia e 3 h", "3 h", "2 dias"]);
   await open(); await js("window.realNow = Date.now; Date.now = () => realNow() + 130 * 6e4; 0"); await until(async () => /Há 2 h 10 min/.test(await drops()), "it counts on"); await js("Date.now = realNow; 0"); await shutDrop();
@@ -75,6 +75,18 @@ async function farAway(win, js) {
   // Ctrl+, with the dropdown open beside a page: the settings take its place, with the keyboard in them, and no picture stays
   await js("goTo('p/third')"); await until(() => page3()?.getVisible() && js("!!document.querySelector('#bar .light.lit')"), "the page again"); await open(); await until(() => !page3().getVisible(), "it steps aside");
   for (const type of ["keyDown", "keyUp"]) win.webContents.sendInputEvent({ type, keyCode: ",", modifiers: ["control"] }); await until(() => js("document.querySelector('#settings').open && !farDropped() && !document.querySelector('.far-still')"), "the settings"); await wait(300); assert.ok(await js("document.querySelector('#settings').contains(document.activeElement)")); await js("document.querySelector('#settings').close()");
+  // the panel of the notices takes room beside a page, and the dropdown stands a picture of it: one after the other they leave no picture and no empty strip
+  await js("goTo('p/third')"); await until(() => page3()?.getVisible() && js("!!document.querySelector('#bar .light.lit') && !!document.querySelector('#bar .belled')"), "the page again");
+  assert.ok(await js("document.querySelector('#bar .afar').nextElementSibling === document.querySelector('#bar .belled')"), "the light, then the bell");
+  const stageWide = () => js("Math.round(document.querySelector('#stage').getBoundingClientRect().width)"), whole = await stageWide(), bellAt = () => js("(r => [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)])(document.querySelector('#bar .belled').getBoundingClientRect())");
+  const newsOpen = () => js("document.querySelector('#news').matches(':popover-open')"), fits = async (w, what) => { await until(async () => (await stageWide()) === w && page3().getVisible() && page3().getBounds().width === w && await js("!document.querySelector('.far-still')"), what); };
+  win.webContents.focus(); await click(...await bellAt()); await until(async () => (await newsOpen()) && (await stageWide()) < whole && page3().getBounds().width < whole, "the notices beside the page"); await wait(300);
+  await click(...await middle()); await until(isOpen, "the dropdown, over the notices"); assert.equal(await newsOpen(), false); assert.equal(await stageWide(), whole, "the page has its room back");
+  assert.ok(await js("(i => !!i && Math.round(i.getBoundingClientRect().width) === Math.round(document.querySelector('#stage').getBoundingClientRect().width) && Math.abs(i.naturalWidth / i.getBoundingClientRect().width - devicePixelRatio) < .02)(document.querySelector('.far-still'))"), "and its picture is of it at its whole width"); await shot("9-drop-after-notices");
+  await click(...await bellAt()); await until(async () => (await newsOpen()) && !(await isOpen()), "the notices, over the dropdown"); await fits(await stageWide() < whole ? await stageWide() : 0, "the page beside the panel, with no picture left");
+  await key("Escape"); await until(async () => !(await newsOpen()), "closed"); await fits(whole, "and whole again");
+  // the same from the keyboard, where nothing closes the panel first
+  await click(...await bellAt()); await until(async () => (await newsOpen()) && page3().getBounds().width < whole, "the notices again"); await js("farLight().click()"); await until(isOpen, "the dropdown"); assert.equal(await newsOpen(), false); await shutDrop(); await fits(whole, "nothing left over"); await js("leave()"); await until(() => js("!at"), "the list");
   // with only the icon beside the clock it goes on, and tells the device what arrives
   const { streamOf } = await import("./gate-kit.mjs"), heard = streamOf(d); await soon(() => heard.lines.length); win.close(); await until(() => win.isDestroyed(), "the window closed"); heard.lines.length = 0; s.deliver({ project: "p", title: "Fourth", from: path.join(root, "page") }); await soon(() => heard.lines.some(l => l.what === "changed"), 5000); assert.equal((await d.call("GET", "/api/all")).json.list.length, 5);
   // off: everybody is out at once and the ports are closed
@@ -89,6 +101,7 @@ async function farAway(win, js) {
   tail.state = "Running"; await js3("document.querySelector('#far').close()"); await js3("app.farDo('on', { host: 'localhost', day: null })"); await until(() => js3("!!document.querySelector('#top .light.lit')"), "on");
   await open3(); await wait(300); assert.ok(!(await shut(47690)), "one press on the light never turns it off"); await tap3("#drop-off");
   await until(async () => await shut(47690) && await shut(47691), "the ports are closed"); await soon(() => heard.ended); await until(() => js3("!document.querySelector('.light.lit, .light.cut') && !!document.querySelector('#top .light.off')"), "no sign"); assert.ok(!menus.at(-1).includes("Desligar agora")); await assert.rejects(page()); assert.equal((await js3("app.far()")).devices.length, 1, "the device stays on the list");
+  await js3("farDrop.hidePopover()"); await until(() => js3("!farDropped()"), "the dropdown is closed"); await wait(100); await js3("document.activeElement?.blur()"); // what comes next looks at where the keyboard is
 }
 // "Avisos": the panel, what is read in it, silence, and the card that says what arrives.
 async function noticing() {
