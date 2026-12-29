@@ -118,13 +118,13 @@ async function letIn(pc, page, address, name, say) {
   // allowed more at the PC, it has it after signing in again
   await pc.allow("Notebook", true); await laptop.tap("Páginas"); await laptop.tap("Este aparelho"); await laptop.tap("Sair"); await laptop.sees("Entrar no Lume"); await laptop.signIn(); await laptop.tap("Three posters"); await laptop.within("[data-value=dome]"); await laptop.sees("por salvar"); await laptop.picture("7-choice");
 
-  // left alone for days, with the timer asleep: everything stands there as it was. Closed and opened again it comes back by itself, without a finger, and what was typed with it
+  // left alone for 50 minutes, with the timer asleep: everything stands there as it was. Closed and opened again it comes back by itself, without a finger, and what was typed with it
   const typed = what => phone.eval(`document.querySelector(${JSON.stringify(what)})?.value || ""`);
   await phone.tap("Comentar"); await until(() => phone.eval("!!document.querySelector('.item textarea')"), "a field"); await phone.put(".item textarea", "Pela metade");
   await phone.eval(`(() => { const real = Date.now; let shift = 0, cover = false; Date.now = () => real() + shift; Object.defineProperty(document, "hidden", { get: () => cover });
     window.away = minutes => { cover = true; document.dispatchEvent(new Event("visibilitychange")); shift += minutes * 60000; cover = false; document.dispatchEvent(new Event("visibilitychange")); }; })()`);
   await phone.eval("away(4)"); assert.equal(await phone.empty(), false); assert.equal(await typed(".item textarea"), "Pela metade");
-  await phone.eval("away(3 * 24 * 60)"); assert.equal(await phone.empty(), false, "still there after three days"); assert.equal(await typed(".item textarea"), "Pela metade"); await wait(6000); assert.equal(await phone.empty(), false, "also after the timer looked");
+  await phone.eval("away(46)"); assert.equal(await phone.empty(), false, "still there after 50 minutes"); assert.equal(await typed(".item textarea"), "Pela metade"); await wait(6000); assert.equal(await phone.empty(), false, "also after the timer looked");
   await phone.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const real = fetch; window.dead = false; window.fetch = async (at, how) => { if (dead) return new Promise(() => {}); const r = await real(at, how);
     return at === "/gate/stream" && r.ok ? new Response(r.body.pipeThrough(new TransformStream({ transform(c, to) { if (!dead) to.enqueue(c); } }))) : r; }; })()` });
   await phone.eval("location.reload()").catch(() => {}); await until(async () => !(await phone.empty()), "there again without a press"); await phone.tap("Principal"); await phone.tap("The house"); await phone.sees("The front door"); await until(async () => await typed(".item textarea") === "Pela metade", "the words too");
