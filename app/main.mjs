@@ -300,7 +300,9 @@ const laid = () => { if (band && frame) band.setBounds(frame.width > 0 ? { x: fr
 const cut = (s, n) => flat(s.slice(0, n)) + (s.length > n ? `… (mais ${s.length - n} letras)` : ""), says = (key, x, n = 400) => { const e = entry({ key, ...x }, null, { flat, chosen }); return `${e.asked}${/[?!:.]$/.test(e.asked) ? "" : ":"} ${cut(e.given, n)}`; };
 const over = page => { const v = new WebContentsView({ webPreferences: { preload: path.join(here, "strip.cjs"), focusOnNavigation: false, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: !QUIET } }); v.setBackgroundColor("#00000000"); v.webContents.loadURL(`lume://app/${page}`); saves(v.webContents); begins(v.webContents); return v; };
 // One that stands there already is left alone: put again, it would lose the keyboard. The balloon lies over the strip.
-const lift = (v, on) => { if (!v || !win || win.isDestroyed()) return; const kids = win.contentView.children, is = kids.includes(v); if (!on) { if (is) win.contentView.removeChildView(v); } else if (!is) win.contentView.addChildView(v, v === band && kids.includes(note) ? kids.indexOf(note) : undefined); };
+// While the dropdown of the access from afar is open the views stand aside, or it would lie under them. stoodAside: those that come back when it closes.
+let stoodAside = null; const standAside = v => { v.setVisible(false); if (!stoodAside.includes(v)) stoodAside.push(v); };
+const lift = (v, on) => { if (!v || !win || win.isDestroyed()) return; const kids = win.contentView.children, is = kids.includes(v); if (!on) { if (is) win.contentView.removeChildView(v); } else if (!is) { win.contentView.addChildView(v, v === band && kids.includes(note) ? kids.indexOf(note) : undefined); if (stoodAside) standAside(v); } }; // one that comes while they stand aside stands aside too
 function taken() {
   const had = store.answers(now.project, now.id, now.n), items = waiting().map(([key, x]) => ({ key, x, saved: had.get(key) })), is = JSON.stringify([placeOf(now), items.map(i => [i.key, i.x, i.saved?.id])]); if (shown?.is === is) return;
   const rest = shown && shown.place === placeOf(now) && !touched ? shown.at + 1500 - Date.now() : 0; clearTimeout(later); if (rest > 0) { later = setTimeout(() => strip(), rest); return; }
@@ -515,8 +517,21 @@ ask("update", what => { if (what === "look") newer.look(); if (what === "go") ne
 ask("release", () => { if (!QUIET) shell.openExternal("https://github.com/Casadororo/lume/releases/latest"); });
 ask("reveal", async () => { const mine = view; await ready; if (!mine || view !== mine) return; if (stoodAside) { stoodAside.push(mine); return; } mine.setVisible(true); mine.webContents?.focus(); });
 // A view lies over all that the window draws, so what drops from a bar beside a page would lie under it. For that the views that are in sight give their pictures, and then step aside.
-let stoodAside = null; const inSightViews = () => win.contentView.children.filter(v => v.webContents && v.webContents !== win.webContents && v.getVisible());
-ask("picture", async () => (await Promise.all(inSightViews().map(async v => { const i = await v.webContents.capturePage().catch(() => null); return i && !i.isEmpty() ? { ...v.getBounds(), src: i.toDataURL() } : null; }))).filter(Boolean));
+const inSightViews = () => win.contentView.children.filter(v => v.webContents && v.webContents !== win.webContents && v.getVisible());
+// The picture of a view, as large as the view is now. One whose size has just changed may still give the picture of before, and a page that is stuck may give none, or
+// never answer: it is asked again until the picture has the shape of the view, and after STILL_WAIT the last that came is taken, if one came.
+const STILL_WAIT = 3000, inMs = ms => new Promise(y => setTimeout(y, Math.max(0, ms)));
+async function still(v) {
+  let last = null;
+  for (const end = Date.now() + STILL_WAIT; v.webContents && !v.webContents.isDestroyed(); await inMs(40)) {
+    const i = await Promise.race([v.webContents.capturePage().catch(() => null), inMs(end - Date.now())]), b = v.getBounds();
+    if (i && !i.isEmpty()) { last = i; const s = i.getSize(); if (Math.abs(s.width * b.height / (s.height * b.width) - 1) < .01) break; }
+    if (Date.now() >= end) break;
+  }
+  return last && { ...v.getBounds(), src: last.toDataURL() };
+}
+// of what there is something to see: the balloon that is put away has one dot of it in the window
+ask("picture", async () => (await Promise.all(inSightViews().filter(v => (b => b.width > 0 && b.height > 0 && b.x + b.width > 1)(v.getBounds())).map(still))).filter(Boolean));
 ask("aside", on => { if (on && !stoodAside) { stoodAside = inSightViews(); for (const v of stoodAside) v.setVisible(false); } else if (!on && stoodAside) { for (const v of stoodAside) if (v.webContents && !v.webContents.isDestroyed()) v.setVisible(true); stoodAside = null; } });
 ask("write", key => { if (typeof key !== "string" || !view || !drafts[placeOf(now)]?.given[key]?.asks) return; if (key !== writing) settle(); writing = key; strip("", true); view.webContents.send("show", key); });
 ask("beside", l => { if (!now || !Array.isArray(l)) return; const was = lastOwn !== null && rowsIn.get(lastOwn) === false; rowsIn = new Map(l.filter(Array.isArray).map(([k, on]) => [k, on === true])); if (frame?.round && waiting().length && was !== (lastOwn !== null && rowsIn.get(lastOwn) === false)) strip(); });
