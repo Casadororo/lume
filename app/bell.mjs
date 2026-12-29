@@ -27,12 +27,12 @@ const paused = () => prefs().pause > Date.now();
 export const hushed = x => paused() || prefs().muted.includes(x.project);
 
 const CUT = "Acesso de fora: o celular não chega", SHUT = { funnel: "O Lume desligou o acesso de fora", waits: "Acesso de fora fechado por enquanto" };
-// open() shows the app. window() is the window, if there is one. play() makes the sound. far: the access from afar, which has a sign here while it is on.
+// open() shows the app, and settings() its settings. window() is the window, if there is one. play() makes the sound. far: the access from afar, which has a sign here while it is on.
 // changed() tells the window that a choice was made here.
-export function bell({ open, window, play, far, changed }) {
+export function bell({ open, settings, window, play, far, changed }) {
   let tray = null, count = 0, rang = 0, said = "", afar = "", over; const hush = pause => { setPrefs({ pause }); menu(); changed(); }; const day = t => new Date(t).toLocaleDateString("pt-BR", { day: "numeric", month: "long" });
   const items = (on = far.sign()) => [ ...(on ? [{ label: on.cut ? CUT : on.again ? `Acesso de fora ligado até ${day(on.until)}` : "Acesso de fora ligado, só hoje", click: () => far.open() }, { label: "Desligar agora", click: () => far.off() }, { type: "separator" }] : SHUT[far.shut?.()] ? [{ label: `${SHUT[far.shut()]}: veja por quê`, click: () => far.open() }, { type: "separator" }] : []),
-    { label: count ? `Abrir o Lume (${count} ${count === 1 ? "novidade" : "novidades"})` : "Abrir o Lume", click: () => open() }, { type: "separator" },
+    { label: count ? `Abrir o Lume (${count} ${count === 1 ? "novidade" : "novidades"})` : "Abrir o Lume", click: () => open() }, { label: "Configurações", click: () => settings() }, { type: "separator" },
     { label: "Tocar um som quando chegar algo", type: "checkbox", checked: prefs().sound, click: i => { setPrefs({ sound: i.checked }); said = ""; menu(); } },
     paused() ? { label: "Voltar a tocar", click: () => hush(0) } : { label: "Silenciar por 1 hora", click: () => hush(Date.now() + 36e5) },
     { label: `Abrir junto com o ${WINDOWS ? "Windows" : "computador"}`, type: "checkbox", checked: boot(), click: i => { boot(i.checked); said = ""; menu(); } }, { type: "separator" },

@@ -1,6 +1,6 @@
 "use strict";
 // "Avisos": what arrived. The button with the bell in both bars, the panel at the right, and the card that shows while the window is in sight.
-// What is a notice is decided in src/notices.mjs, and what rings in app/bell.mjs. It uses $, el, fill, icon, all, home, at, srcOf, ownHue, goTo and load of shell.js.
+// What is a notice is decided in src/notices.mjs, and what rings in app/bell.mjs. It uses $, el, fill, icon, note, all, home, at, srcOf, ownHue, goTo and load of shell.js, and settingsOpen of settings.js.
 
 const GLYPHS = { bell: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21.5h4", slash: "M4 3.5l16.5 17", check: "M5 12.5l4.5 4.5L19 7.5", done: "M2.5 12.5L7 17l9-10M13 16l1 1 8.5-9.5",
   more: "M5 12h.01M12 12h.01M19 12h.01", moon: "M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z", close: "M6.5 6.5l11 11M17.5 6.5l-11 11", speech: "M4 5h16v11H10l-5 4v-4H4z" };
@@ -45,6 +45,8 @@ async function markRead(list) {
 // Its parts are made once, and a row stays the same one for as long as its notice is in the list, so what arrives takes no focus and moves nothing.
 let newsSide = "unread", newsParts = null, newsFor = null; const newsRows = new Map(), newsDays = new Map(); // newsFor: the notice whose small menu is open
 const keepIn = (box, kids) => { const set = new Set(kids); for (const c of [...box.children]) if (!set.has(c)) c.remove(); kids.forEach((k, i) => { if (box.children[i] !== k) box.insertBefore(k, box.children[i] || null); }); };
+// a choice that the disk refused holds all the same, until the app ends
+const choose = async some => { if (!await app.prefs(some)) note("Não consegui gravar no disco: a escolha vale só até o Lume fechar.", 6000); };
 const menuItem = (text, f) => el("button", { onclick: async e => { e.currentTarget.closest("[popover]").hidePopover(); await f(); } }, text);
 
 function parts() {
@@ -57,7 +59,7 @@ function parts() {
     hushMenu: el("div", { id: "news-hush", className: "pop", popover: "auto", "aria-label": "Silenciar" }), rowMenu: el("div", { id: "news-row", className: "pop", popover: "auto" }) };
   p.unread = side("unread", "Não lidos", p.number); p.every = side("all", "Todos");
   p.turn = el("div", { className: "turn" }, el("div", { className: "sides", role: "group", "aria-label": "Quais avisos" }, p.unread, p.every), p.markAll);
-  p.hushed = el("div", { className: "hushed" }, glyph("bell", ["slash", "gap"], "slash"), p.says, el("button", { onclick: () => app.prefs({ pause: 0 }) }, "Voltar a tocar"));
+  p.hushed = el("div", { className: "hushed" }, glyph("bell", ["slash", "gap"], "slash"), p.says, el("button", { onclick: () => choose({ pause: 0 }) }, "Voltar a tocar"));
   $("#news").append(el("header", {}, el("h2", {}, "Avisos"), p.hush, p.gear), p.turn, p.hushed, p.list, p.hushMenu, p.rowMenu);
   return newsParts = p;
 }
@@ -97,7 +99,7 @@ function measure() {
 // The small menu of one row, beside its button.
 function rowMenu(id, r) {
   const m = parts().rowMenu, x = r.x, muted = home.bell.muted.includes(x.project); newsFor = id; m.setAttribute("aria-label", `Aviso de ${x.project}`);
-  fill(m, x.unread ? menuItem("Marcar como lido", () => markRead([x])) : null, menuItem(muted ? `Voltar a tocar ${x.project}` : `Silenciar ${x.project}`, () => app.prefs({ muted: muted ? home.bell.muted.filter(p => p !== x.project) : [...home.bell.muted, x.project] })));
+  fill(m, x.unread ? menuItem("Marcar como lido", () => markRead([x])) : null, menuItem(muted ? `Voltar a tocar ${x.project}` : `Silenciar ${x.project}`, () => choose({ muted: muted ? home.bell.muted.filter(p => p !== x.project) : [...home.bell.muted, x.project] })));
   m.showPopover(); const b = r.more.getBoundingClientRect(), below = b.bottom + 4 + m.offsetHeight <= innerHeight - 8;
   m.style.top = `${below ? b.bottom + 4 : b.top - 4 - m.offsetHeight}px`; m.style.left = `${Math.max(8, b.right - m.offsetWidth)}px`; m.querySelector("button").focus({ preventScroll: true });
 }
@@ -108,10 +110,9 @@ const emptyNews = never => el("div", { className: "none", "data-is": never ? "ne
 function newsDraw() {
   const p = parts(), notices = home.notices || [], unread = unreadOnes(), until = quietUntil(), box = p.list;
   const says = until ? `Silenciado ${untilSays(until)}` : "Silenciar"; p.hush.title = says; p.hush.setAttribute("aria-label", says); p.hush.classList.toggle("held", !!until);
-  p.gear.hidden = typeof settingsOpen !== "function"; // the window of the settings, when the app has it
   p.turn.hidden = !notices.length; p.number.textContent = unread.length || ""; p.number.hidden = !unread.length; p.unread.setAttribute("aria-pressed", String(newsSide === "unread")); p.every.setAttribute("aria-pressed", String(newsSide === "all")); p.markAll.disabled = !unread.length;
   p.hushed.hidden = !until; p.says.textContent = until ? says : "";
-  const hushes = JSON.stringify(until); if (p.hushMenu.dataset.is !== hushes) { p.hushMenu.dataset.is = hushes; fill(p.hushMenu, el("p", {}, "Silenciar o som e os cartões"), menuItem("Por 1 hora", () => app.prefs({ pause: Date.now() + 36e5 })), menuItem("Até amanhã às 8h", () => app.prefs({ pause: tomorrowAt8() })), until ? menuItem("Voltar a tocar", () => app.prefs({ pause: 0 })) : null); }
+  const hushes = JSON.stringify(until); if (p.hushMenu.dataset.is !== hushes) { p.hushMenu.dataset.is = hushes; fill(p.hushMenu, el("p", {}, "Silenciar o som e os cartões"), menuItem("Por 1 hora", () => choose({ pause: Date.now() + 36e5 })), menuItem("Até amanhã às 8h", () => choose({ pause: tomorrowAt8() })), until ? menuItem("Voltar a tocar", () => choose({ pause: 0 })) : null); }
   const list = newsSide === "unread" ? unread : notices;
   // where one is, so that what arrives moves nothing: the first row in sight stays where it is, and the focus with its row
   const before = [...box.querySelectorAll("li")], top = box.getBoundingClientRect().top, anchor = box.scrollTop > 0 && before.find(li => li.getBoundingClientRect().bottom > top + 40), from = anchor && anchor.getBoundingClientRect().top;
