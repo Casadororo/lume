@@ -1,0 +1,71 @@
+/* "Avisos": the bell in the bars, the panel at the right, and the card that shows while the window is in sight. */
+.glyph { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.glyph .gap { stroke: var(--under, var(--wall)); stroke-width: 5; }
+button.belled { display: flex; flex: none; align-items: center; justify-content: center; min-width: 36px; padding: 0 9px; } button.belled .count { margin-left: 5px; }
+
+#news { position: fixed; inset: calc(var(--bar) + 2px) 10px auto auto; width: min(420px, 100vw - 20px); height: calc(100vh - var(--bar) - 14px); max-height: none; margin: 0; padding: 0; border: 1px solid var(--edge); border-radius: 10px; background: var(--deep); color: var(--ink); box-shadow: 0 24px 60px -14px rgb(0 0 0 / .42), 0 3px 12px rgb(0 0 0 / .1); overflow: hidden; app-region: no-drag; }
+/* on the lighter paint of the panel and of a card, the quiet tones are mixed with it and not with the wall */
+#news, #cards { --soft: color-mix(in oklab, var(--ink) 72%, var(--deep)); --edge: color-mix(in oklab, var(--ink) 16%, var(--deep)); --lift: color-mix(in oklab, var(--ink) 6%, var(--deep)); --under: var(--deep); }
+#news:popover-open { display: flex; flex-direction: column; animation: news-in .18s cubic-bezier(.2, .8, .2, 1); } @keyframes news-in { from { opacity: 0; transform: translateX(14px); } }
+#news:focus-visible { outline: none; }
+#news header { display: flex; flex: none; align-items: center; gap: 2px; padding: 12px 10px 2px 18px; }
+#news h2 { margin-right: auto; font-size: 21px; font-weight: 800; font-stretch: 112%; }
+#news header button.held { background: var(--lift); color: var(--ink); }
+#news .turn { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px 0 16px; }
+#news .turn .sides { display: flex; border: 1px solid var(--edge); border-radius: 5px; } #news .sides button { min-height: 28px; padding: 1px 12px; border: 0; border-radius: 4px; color: var(--soft); font-size: 13.5px; }
+#news .sides [aria-pressed="true"] { background: var(--ink); color: var(--wall); font-weight: 700; } #news .sides .count { margin-left: 6px; color: inherit; }
+#news .all { min-height: 30px; padding: 0 8px; font-size: 13.5px; } #news .all:disabled { opacity: .45; background: none; color: var(--soft); cursor: default; }
+#news .hushed { display: flex; flex: none; align-items: center; gap: 10px; margin: 10px 10px 0; padding: 5px 5px 5px 12px; border-radius: 6px; background: var(--lift); font-size: 13.5px; font-weight: 600; --under: var(--lift); }
+#news .hushed span { margin-right: auto; } #news .hushed button { min-height: 30px; padding: 0 11px; font-size: 13px; background: var(--deep); }
+
+#news .list { display: flex; flex: 1; flex-direction: column; min-height: 0; margin-top: 10px; padding-bottom: 8px; border-top: 1px solid var(--edge); overflow: auto; overflow-anchor: none; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+#news section { flex: none; }
+#news h3 { position: sticky; top: 0; z-index: 3; padding: 13px 18px 5px; background: var(--deep); color: var(--soft); font-size: 12.5px; }
+#news ol { list-style: none; margin: 0; padding: 0 6px; }
+#news li { position: relative; display: grid; grid-template-columns: 7px 80px minmax(0, 1fr); column-gap: 10px; align-items: start; padding: 9px 8px 7px 6px; border-radius: 7px; scroll-margin: 36px 0 8px; }
+#news li:hover { background: var(--lift); --under: var(--lift); } #news li:has(.go:focus-visible) { outline: 2px solid var(--ink); outline-offset: -2px; }
+#news .point { width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; } #news .unread .point { background: var(--ink); }
+#news .pic, .arrived .pic { display: grid; place-items: center; aspect-ratio: 16 / 9; margin-top: 2px; border-radius: 3px; overflow: hidden; background: var(--lift); box-shadow: 0 0 0 1px rgb(0 0 0 / .2); }
+#news .pic img, .arrived .pic img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+#news .pic .blank { padding: 0; font-size: 21px; } .arrived .pic .blank { padding: 0; font-size: 25px; }
+#news .spoken .pic, .arrived.spoken .pic { color: var(--soft); background: var(--lift); box-shadow: inset 0 0 0 1px var(--edge); } #news .spoken .pic .glyph, .arrived.spoken .pic .glyph { width: 22px; height: 22px; stroke-width: 1.6; }
+#news .body { min-width: 0; }
+#news .go { display: block; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; text-align: left; font-weight: 400; } #news .go::after { content: ""; position: absolute; inset: 0; border-radius: 7px; } #news .go:focus-visible { outline: none; }
+#news .spoken:not(.long) .go { cursor: default; }
+#news .go strong, #news .go .text, #news .spoke { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+#news .go strong { font-size: 14.5px; font-weight: 500; line-height: 1.3; } #news .unread .go strong { font-weight: 750; }
+#news .go .text { margin-top: 2px; color: var(--soft); font-size: 13.5px; line-height: 1.4; }
+#news .spoke { font-size: 14px; line-height: 1.4; } #news .unread .spoke { font-weight: 650; }
+#news li.open .spoke { display: block; position: relative; z-index: 1; white-space: pre-wrap; user-select: text; font-weight: 500; }
+#news .meta { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; min-height: 26px; padding-right: 66px; color: var(--soft); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+/* what may be done with words stands on a line of its own, under who and when */
+#news .does { display: flex; align-items: center; gap: 16px; padding-right: 66px; } #news li:has(.does > :not(:empty, [hidden])) .meta { min-height: 0; } #news li:has(.does > :not(:empty, [hidden])) .does { min-height: 26px; }
+#news .muted { display: flex; margin-left: -4px; } #news .muted .glyph { width: 13px; height: 13px; stroke-width: 2; }
+#news .link { min-height: 0; padding: 0; border: 0; background: none; color: var(--ink); font-size: 12.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; } #news button.link { position: relative; z-index: 1; } #news .whole:empty { display: none; }
+#news .acts { position: absolute; right: 6px; bottom: 6px; z-index: 2; display: flex; gap: 2px; opacity: 0; } #news li:hover .acts, #news li:has(:focus-visible) .acts { opacity: 1; }
+#news .acts button { width: 28px; min-height: 26px; padding: 0; background: var(--deep); border-color: var(--edge); color: var(--ink); } #news .acts button:hover { background: var(--lift); } #news .acts .glyph { width: 16px; height: 16px; } #news .acts button:last-child .glyph { stroke-width: 2.8; }
+
+#news .none { display: grid; justify-items: center; gap: 6px; margin: auto; padding: 24px 40px 18%; text-align: center; }
+#news .none .glyph { width: 46px; height: 46px; margin-bottom: 10px; color: var(--soft); stroke-width: 1.3; }
+#news .none h3 { position: static; padding: 0; color: var(--ink); font-size: 18px; font-weight: 800; } #news .none p { max-width: 30ch; color: var(--soft); font-size: 14px; } #news .none button { margin-top: 14px; font-size: 14px; }
+
+#news .pop { min-width: 210px; max-width: 300px; margin: 0; padding: 6px; border: 1px solid var(--edge); border-radius: 8px; background: var(--deep); color: var(--ink); box-shadow: 0 14px 36px rgb(0 0 0 / .3); }
+#news-hush { position-area: bottom span-left; margin-top: 4px; } #news-row { position: fixed; inset: auto; }
+#news .pop button { display: block; width: 100%; border: 0; text-align: left; font-size: 14px; overflow-wrap: anywhere; } #news .pop p { padding: 4px 14px 6px; color: var(--soft); font-size: 12.5px; }
+
+/* beside an open page: the page lies over the window, so it and the comments give up the room that the panel takes */
+#room.noticing { grid-template-columns: minmax(0, 1fr) 442px; } #room.noticing #talk { visibility: hidden; }
+
+#cards { position: fixed; right: 20px; bottom: 18px; z-index: 4; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; width: min(370px, 100vw - 40px); pointer-events: none; }
+#cards > * { pointer-events: auto; }
+body.in #cards { display: none; }
+.arrived { position: relative; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 13px; align-items: start; width: 100%; padding: 12px 12px 11px; border: 1px solid var(--edge); border-radius: 10px; background: var(--deep); box-shadow: 0 20px 44px -12px rgb(0 0 0 / .45), 0 3px 10px rgb(0 0 0 / .12); animation: card-in .26s cubic-bezier(.2, .8, .2, 1); } @keyframes card-in { from { opacity: 0; transform: translateY(14px); } }
+.arrived > div { min-width: 0; }
+.arrived .from { display: block; padding-right: 30px; overflow: hidden; color: var(--soft); font-size: 12.5px; white-space: nowrap; text-overflow: ellipsis; }
+.arrived strong, .arrived p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.3; }
+.arrived p { font-size: 14px; font-weight: 600; }
+.arrived .open { min-height: 28px; margin-top: 9px; padding: 0 14px; font-size: 13px; font-weight: 700; }
+.arrived .close { position: absolute; top: 6px; right: 6px; width: 28px; min-height: 28px; } .arrived .close .glyph { width: 15px; height: 15px; }
+#cards .more { min-height: 28px; padding: 0 14px; border-radius: 99px; background: var(--deep); box-shadow: 0 6px 18px rgb(0 0 0 / .22); font-size: 13px; font-weight: 700; }
+
+@media (prefers-reduced-motion: reduce) { #news:popover-open, .arrived { animation: none; } }

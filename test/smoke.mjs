@@ -11,14 +11,14 @@ window.out = { b, n: (await (await fetch("data.json")).json()).n, part: (await (
 localStorage.x = "kept"; lume.answer("cor", { pick: 2 }); vitrine.answer("antes", 1);`); fs.writeFileSync(path.join(d, "js/b.js"), "export const b = 5;");
 s.deliver({ project: "p", title: "First <img src=x onerror=alert(1)>", id: "one", from: d }); s.deliver({ project: "p", title: "Other", from: d });
 const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, what) => { for (let i = 0; i < 100 * SLOW; i++) { try { const x = await f(); if (x) return x; } catch { /* not yet */ } await wait(100); } throw new Error("never: " + what); };
-const stop = setTimeout(() => { console.error("smoke: took too long"); app.exit(1); }, 90000 * SLOW);
+const stop = setTimeout(() => { console.error("smoke: took too long"); app.exit(1); }, 150000 * SLOW);
 // Electron says "ready" only when this file has run to its end, so nothing below may be awaited here.
 const rings = []; let count = 0; app.on("lume:ring", r => rings.push(r)); app.on("lume:count", n => { count = n; });
 const { standIn } = await import("./tailscale-mock.mjs"), tail = standIn(); app.on("lume:tailscale", (args, ms, done) => { tail.run(args, ms).then(done); }); // Tailscale is played: the one of this PC is never called
 await import("../app/main.mjs");
 let code = 1;
 // "Acesso de fora", from the panel to the port: off as it comes, on, a device let in, what it says, and off again. SHOTS: a folder for pictures of the panel.
-const menus = []; app.on("lume:menu", l => { menus.push(l.map(x => x.label)); });
+const menus = []; let beside = []; app.on("lume:menu", l => { beside = l; menus.push(l.map(x => x.label)); });
 async function farAway(win, js) {
   const { Device, callOf, until: soon } = await import("./gate-kit.mjs"), press = t => js(`(b => b.click())([...document.querySelectorAll("#far button")].find(b => b.textContent === ${JSON.stringify(t)}))`), reads = t => until(() => js(`document.querySelector("#far").textContent.includes(${JSON.stringify(t)})`), `the panel says ${t}`);
   const shot = async name => { if (!process.env.SHOTS) return; await wait(400); fs.writeFileSync(path.join(process.env.SHOTS, `${name}.png`), (await win.webContents.capturePage()).toPNG()); };
@@ -53,6 +53,66 @@ async function farAway(win, js) {
   // off: everybody is out at once and the ports are closed
   const w3 = await until(() => BrowserWindow.getAllWindows().find(w => w.webContents.getURL().startsWith("lume:")), "its button in the taskbar"), js3 = c => w3.webContents.executeJavaScript(c); await until(() => js3("!!document.querySelector('#top .afar')"), "the sign again"); await js3("[...document.querySelectorAll('#top .afar button')].at(-1).click()");
   await until(async () => await shut(47690) && await shut(47691), "the ports are closed"); await soon(() => heard.ended); await until(() => js3("!document.querySelector('.afar')"), "no sign"); assert.ok(!menus.at(-1).includes("Desligar agora")); await assert.rejects(page()); assert.equal((await js3("app.far()")).devices.length, 1, "the device stays on the list");
+}
+// "Avisos": the panel, what is read in it, silence, and the card that says what arrives.
+async function noticing() {
+  const win = await until(() => BrowserWindow.getAllWindows().find(w => w.webContents.getURL().startsWith("lume:")), "a window"), js = c => win.webContents.executeJavaScript(c);
+  const kept = f => JSON.parse(fs.readFileSync(f, "utf8")), chosen = () => kept(path.join(root, "data", "avisar.json")), read = () => kept(path.join(s.root, ".lume", "visto.json"));
+  const q = s => js(`document.querySelectorAll(${JSON.stringify(s)}).length`), press = s => js(`document.querySelector(${JSON.stringify(s)}).click()`), bell = () => js("document.querySelector(at ? '#bar .belled' : '#top .belled').getAttribute('aria-label')");
+  const panel = async () => { await js("document.querySelector(at ? '#bar .belled' : '#top .belled').click()"); await until(() => js("document.querySelector('#news').matches(':popover-open')"), "the panel"); };
+  const shut = async () => { await js("document.querySelector('#news').hidePopover()"); await until(() => js("!document.querySelector('#news').matches(':popover-open')"), "closed"); };
+  const sides = () => js("[...document.querySelectorAll('#news .sides button')].map(b => `${b.textContent}${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}`).join()");
+  const row = t => `[...document.querySelectorAll('#news li')].find(li => li.textContent.includes(${JSON.stringify(t)}))`, silence = t => js(`[...document.querySelectorAll('#news-row button')].find(b => b.textContent === ${JSON.stringify(t)}).click()`);
+  await until(() => js("home.folder && document.querySelector('.belled')"), "the bell");
+  await js("app.seenAll(all.map(({ project, id, n }) => ({ project, id, n })))"); await js("app.readNotices()"); await until(() => count === 0, "all read");
+  await js("for (const x of document.querySelectorAll('dialog[open]')) x.close()"); await js("cardTime = 600"); rings.length = 0;
+  // what arrives with the window in sight shows a card, which takes no focus and leaves by itself
+  s.deliver({ project: "q", title: "Fifth", from: d }); await until(() => js("document.querySelector('#cards .arrived strong')?.textContent === 'Fifth'"), "the card");
+  assert.equal(await js("document.activeElement === document.body"), true, "the card takes no focus"); assert.deepEqual(rings.map(r => r.keys), [["q/fifth"]]); await until(async () => !await q("#cards .arrived"), "and it leaves");
+  // the panel opens on what is not read, by day, and what arrives while it is open moves neither the focus nor shows a card
+  assert.equal(await bell(), "Avisos, 1 não lido"); await panel(); await until(async () => await sides() === "Não lidos1*,Todos", "the two sides");
+  assert.equal(await js("document.querySelector('#news h3').textContent"), "Hoje"); await until(() => js("document.activeElement.classList.contains('go')"), "the keyboard on the first row");
+  s.note("q", "Uma palavra curta"); s.note("q", "Outra palavra curta"); await until(async () => await q("#news li") === 3, "they entered");
+  assert.equal(await js("document.activeElement.closest('li').textContent.includes('Fifth')"), true, "the focus stayed"); assert.equal(await q("#cards .arrived"), 0);
+  // one row is read where it stands: a page becomes seen, one word alone becomes read
+  await js(`${row("Fifth")}.querySelector('.acts button').click()`); await until(() => js("!all.find(x => x.id === 'fifth').isNew"), "the page is seen"); await until(() => count === 2, "two words left");
+  await js(`${row("Outra palavra")}.querySelector('.acts button').click()`); await until(() => count === 1, "one word left"); await until(() => read().one?.q?.[2] === 1, "and it is kept");
+  // Esc closes and gives the keyboard back to the bell
+  await js(`${row("Uma palavra")}.querySelector('.go').focus()`); for (const type of ["keyDown", "keyUp"]) win.webContents.sendInputEvent({ type, keyCode: "Escape" });
+  await until(() => js("document.activeElement === document.querySelector('#top .belled')"), "Esc, and back to the bell"); await until(() => count === 0, "the words in sight were read");
+  // a silenced project makes no sound and shows no card, and is still counted
+  await panel(); assert.equal(await sides(), "Não lidos,Todos*", "with nothing unread it opens on all");
+  await js(`${row("Fifth")}.querySelector('.acts button:last-child').click()`); await silence("Silenciar q"); await until(() => chosen().muted.includes("q"), "the choice is kept");
+  await shut(); rings.length = 0; s.deliver({ project: "q", title: "Sixth", from: d }); await until(() => count === 1, "counted"); await wait(300); assert.deepEqual(rings, []); assert.equal(await q("#cards .arrived"), 0);
+  await panel(); await js(`${row("Sixth")}.querySelector('.acts button:last-child').click()`); await silence("Voltar a tocar q"); await until(() => !chosen().muted.length, "it rings again");
+  // a pause, from the panel and from the icon beside the clock
+  assert.ok(menus.at(-1).includes("Silenciar por 1 hora"));
+  await press("#news header [popovertarget=news-hush]"); await js("[...document.querySelectorAll('#news-hush button')].find(b => b.textContent === 'Por 1 hora').click()");
+  await until(() => chosen().pause > Date.now(), "the pause is kept"); await until(() => js("document.querySelector('#news .hushed').textContent.startsWith('Silenciado até')"), "the panel says until when");
+  assert.match(await bell(), /silenciado/); assert.ok(menus.at(-1).includes("Voltar a tocar"));
+  await shut(); s.note("p", "Durante a pausa"); await until(() => count === 2, "counted"); await wait(300); assert.deepEqual(rings, []); assert.equal(await q("#cards .arrived"), 0);
+  await panel(); await press("#news .hushed button"); await until(() => !chosen().pause, "the pause ends"); await until(() => menus.at(-1).includes("Silenciar por 1 hora"), "the icon says so");
+  assert.ok(menus.at(-1).includes("Configurações"), "both stand beside the clock");
+  const block = path.join(root, "data", "avisar.json.part"); fs.mkdirSync(block);
+  try { await press("#news header [popovertarget=news-hush]"); await js("[...document.querySelectorAll('#news-hush button')].find(b => b.textContent === 'Por 1 hora').click()"); await until(() => js("document.querySelector('#note').textContent.startsWith('Não consegui gravar no disco')"), "said"); await press("#news .hushed button"); await until(() => js("document.querySelector('#news .hushed').hidden"), "it rings again"); } finally { fs.rmdirSync(block); }
+  await press("#news header [aria-label='Configurações dos avisos']"); await until(() => js("document.querySelector('#settings').open && document.querySelector('#settings-title').textContent === 'Avisos'"), "the gear leads to its section");
+  // what is ticked beside the clock shows in the open window of the settings
+  const ticked = () => js("[...document.querySelectorAll('#settings .set-row')].find(r => r.querySelector('b').textContent === 'Som').querySelector('.switch').checked"); for (const checked of [false, true]) { beside.find(x => x.label === "Tocar um som quando chegar algo").click({ checked }); await until(async () => await ticked() === checked, `the switch follows: ${checked}`); }
+  await js("document.querySelector('#settings').close()"); await panel();
+  // all at once: what is a page is seen, and one with a question without an answer goes on waiting in its shelf
+  const sixth = "all.find(x => x.id === 'sixth')"; assert.equal(await js(`${sixth}.isNew && ${sixth}.lacks > 0`), true, "new, with a question in it");
+  await press("#news .turn .all"); await until(() => count === 0, "all read"); await js("[...document.querySelectorAll('#news .sides button')][0].click()"); await until(() => js("document.querySelector('#news .list').textContent.startsWith('Tudo lido')"), "it says so"); await shut();
+  await js("project = ''; view = 'pages'; draw()");
+  await until(() => js(`owes(${sixth}) && !![...document.querySelectorAll('.shelf')].find(e => e.querySelector('h2').textContent === 'Esperando a sua resposta')?.querySelector('[data-key="q/sixth"]')`), "seen, and still waiting for its answer");
+  // more than three at once: the others are counted, and the count opens the panel
+  await js("cardTime = 60000"); for (const t of ["a", "b", "c", "d"]) s.note("q", `Nota ${t}`); await until(() => js("document.querySelector('#cards .more')?.textContent === 'mais 1 aviso'"), "the fourth is counted"); assert.equal(await q("#cards .arrived"), 3);
+  await press("#cards .more"); await until(() => js("document.querySelector('#news').matches(':popover-open')"), "the panel"); assert.equal(await q("#cards .arrived"), 0); await press("#news .turn .all"); await until(() => count === 0, "all read"); await shut(); await js("cardTime = 600");
+  // beside an open page there is no card, and the panel stands beside the page and not under it
+  const view = () => win.contentView.children.find(v => v.webContents && v.webContents !== win.webContents && v.getVisible());
+  await js("goTo('p/third')"); await until(async () => view() && await js("at?.id === 'third'"), "a page");
+  s.note("p", "Com a página aberta"); await until(() => count === 1, "counted"); await wait(300); assert.equal(await q("#cards .arrived"), 0);
+  await panel(); await until(async () => { const b = view().getBounds(), left = await js("document.querySelector('#news').getBoundingClientRect().left"); return b.x + b.width <= left; }, "the page gave the panel its room"); await shut();
+  await press("#bar button"); await until(() => js("!at"), "back to the list");
 }
 // "Configurações": one window for all that is chosen about the app. What is pressed takes effect at once
 const copied = [], outside = []; clipboard.writeText = t => copied.push(t); app.on("lume:outside", x => outside.push(x)); // the clipboard of this PC is not touched
@@ -165,7 +225,8 @@ async function settings(win, js, view) {
   const w2 = await until(() => BrowserWindow.getAllWindows().find(w => w.webContents.getURL().startsWith("lume:")), "its button in the taskbar"), js2 = c => w2.webContents.executeJavaScript(c); await until(() => js2("document.querySelectorAll('.piece').length === 3"), "the list again");
   w2.webContents.setAudioMuted(true); const played = new Promise(y => w2.webContents.once("media-started-playing", y)); w2.webContents.send("sound"); await Promise.race([played, wait(4000).then(() => { throw new Error("no sound"); })]);
   await js2("goTo('p/third')"); await until(() => js2("at?.id === 'third'"), "its page"); await until(() => count === 3, "it was seen"); await js2("document.querySelector('#bar button').click()"); await until(() => js2("!at && document.querySelector('[popovertarget=news] .count')?.textContent === '3'"), "the number in the window");
-  await js2("document.querySelector('[popovertarget=news]').click()"); await until(() => count === 2, "the words were read"); assert.equal(await js2("document.querySelector('#news li b').parentElement.textContent.startsWith('Novo, recado de p')"), true); assert.equal(await js2("document.querySelector('#news').matches(':popover-open')"), true, "the list stays open");
+  assert.equal(await js2("document.querySelector('#top .belled').getAttribute('aria-label')"), "Avisos, 3 não lidos");
+  await js2("document.querySelector('[popovertarget=news]').click()"); await until(() => js2("document.querySelector('#news li.spoken.unread')?.textContent.includes('Recado de p: Preciso de você')"), "the words stand in the panel, not read"); assert.equal(count, 3, "opening reads nothing"); assert.equal(await js2("document.querySelector('#news').matches(':popover-open')"), true); await js2("document.querySelector('#news').hidePopover()"); await until(() => count === 2, "the words that were in sight are read once the panel closes");
   // a page that was seen and not answered stands apart, until it is answered or the person says no
   const waitsFor = () => js2("[...document.querySelectorAll('.shelf')].find(e => e.querySelector('h2').textContent === 'Esperando a sua resposta')?.querySelector('[data-key=\"p/third\"] .from')?.textContent || ''"), third = f => js2(`(x => ${f})(all.find(d => d.id === 'third'))`);
   await until(async () => /2 escolhas por salvar, falta 1 resposta$/.test(await waitsFor()), "it waits for an answer"); await js2("document.querySelector('.piece[data-key=\"p/third\"] .done').click()"); await until(async () => await third("x.passed && !owes(x)") && !await waitsFor(), "marked as seen, it leaves them");
@@ -176,14 +237,14 @@ async function settings(win, js, view) {
   const still = path.join(root, "still"); fs.mkdirSync(still); fs.writeFileSync(path.join(still, "index.html"), "<!doctype html><p>still"); for (const [id, days, from] of [["aged", 40, still], ["older", 80, still], ["asks", 90, d]]) s.deliver({ project: "p", id, title: id, from, quiet: true, now: new Date(Date.now() - days * 864e5) });
   await until(() => js2("all.filter(d => ['aged', 'older', 'asks'].includes(d.id)).length === 3"), "three old ones"); await js2("view = 'pages'; app.seenAll(all.filter(d => !d.main).map(({ project, id, n }) => ({ project, id, n })))"); await until(() => js2("document.querySelector('.shelf .fold .many')?.textContent === '2'"), "they are folded"); assert.equal(await js2("document.querySelector('.piece[data-key=\"p/asks\"]').closest('.shelf').querySelector('h2').textContent"), "Esperando a sua resposta", "what waits for an answer is in sight however old");
   const built = () => js2("document.querySelectorAll('.piece[data-key=\"p/aged\"], .piece[data-key=\"p/older\"]').length"), walk = () => js2("for (let i = 0; i < 9; i++) dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' })); shown"); assert.equal(await built(), 0);
-  // the panel of the notices was left open above: while it is, the arrows are not for the shelf
-  await js2("document.querySelector('#news').hidePopover()"); assert.equal(await walk(), "p/third", "the arrows stop before the fold");
+  assert.equal(await walk(), "p/third", "the arrows stop before the fold");
   await js2("(f => { f.focus(); f.click(); })(document.querySelector('.fold'))"); assert.equal(await built(), 2); assert.equal(await walk(), "p/older", "and walk into it once it is open");
   // drawn anew, the card, and then the fold, keep the keyboard
   await js2("draw()"); assert.equal(await js2("document.activeElement.closest('.piece')?.dataset.key"), "p/older"); await js2("document.querySelector('.fold').focus(); draw()"); assert.deepEqual(await js2("[document.querySelector('.fold').getAttribute('aria-expanded'), document.activeElement === document.querySelector('.fold')]"), ["true", true]);
   await js2("document.querySelector('.fold').click()"); assert.equal(await built(), 0); assert.equal(await js2("document.querySelector('.show .glass').getAttribute('aria-label')"), "Abrir older", "the one in the window goes on showing"); await js2("dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))"); assert.equal(await js2("shown"), "p/third");
   for (const id of ["aged", "older", "asks"]) sweep(path.join(s.root, "p", id)); await until(() => js2("!all.some(d => ['aged', 'older', 'asks'].includes(d.id)) && !document.querySelector('.fold')"), "they are gone");
   await farAway(w2, js2);
+  await noticing();
   // Linux says no error for a folder that goes away, so the app has to look (on Windows it is an error of the watcher)
   if (process.platform === "linux") { fs.renameSync(s.root, `${s.root}-away`); const last = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().startsWith("lume:")); await until(() => last.webContents.executeJavaScript(`home.lost === ${JSON.stringify(s.root)}`), "the folder is gone, and the window says so"); }
   code = 0; console.log("smoke: ok");

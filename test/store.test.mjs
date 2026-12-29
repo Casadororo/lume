@@ -94,12 +94,15 @@ test("an answer to a question counts once, also when it changes, and says its na
   const l = s.take("p"), w = s.words("p", l); assert.equal(l.length, 2); assert.match(w, /answered "Qual cor\?" \(question cor\): "Verde" \(option b\)\n    mais vivo/); assert.match(w, /comment on "O HUD" \(piece hud\): bom/); assert.match(fs.readFileSync(path.join(s.root, "p", "comentarios.md"), "utf8"), /Resposta a “Qual cor\?”: Verde\n\n  Escreveu: mais vivo/);
 });
 test("what is new is counted until it was seen: a page, a main page, the words of the agent", async t => {
-  const { notices } = await import("../src/notices.mjs"), s = new Store(tmp(t)), seen = {}, d = page(tmp(t), { "index.html": "x" }), unread = () => notices(s, seen).filter(x => x.unread).map(x => `${x.key} ${x.n}`).sort();
+  const { notices, readWords } = await import("../src/notices.mjs"), s = new Store(tmp(t)), seen = {}, d = page(tmp(t), { "index.html": "x" }), unread = () => notices(s, seen).filter(x => x.unread).map(x => `${x.key} ${x.n}`).sort();
   s.deliver({ project: "p", id: "a", title: "A", text: "olhe a porta", from: d }); assert.deepEqual(unread(), ["p/a 1"]);
   seen["p/a"] = 1; assert.deepEqual(unread(), []); page(d, { "index.html": "y" }); s.deliver({ project: "p", id: "a", title: "A", from: d, quiet: true }); assert.deepEqual(unread(), ["p/a 2"]); assert.equal(notices(s, seen)[0].quiet, true);
   assert.equal(s.deliver({ project: "p", id: "a", title: "A", from: d }).same, true, "quiet is not part of what it is"); s.deliver({ project: "p", from: mainOf(tmp(t), bookOf()), main: true });
   s.note("p", "Preciso de você", "a"); s.note("q", "Acabei"); assert.deepEqual(unread(), ["p# 1", "p/a 2", "p/main 1", "q# 1"]); seen.words = { p: 1 }; assert.deepEqual(unread(), ["p/a 2", "p/main 1", "q# 1"]);
   assert.equal(notices(s, seen).find(x => x.key === "p#").id, "a");
+  // the words of the agent are read all at once, or one by one; what says nothing changes nothing
+  s.note("p", "Outra"); s.note("p", "Mais uma"); assert.equal(readWords(s, seen, [{ project: "p", n: 3 }]), true); assert.deepEqual(unread().filter(x => x.startsWith("p#")), ["p# 2"]);
+  assert.equal(readWords(s, seen, [{ project: "p", n: 3 }, { project: "p", n: 9 }, { project: "none", n: 1 }]), false); assert.equal(readWords(s, seen), true); assert.deepEqual(unread(), ["p/a 2", "p/main 1"]); assert.equal(seen.one?.p, undefined); assert.equal(readWords(s, seen), false);
   assert.throws(() => s.note("p", " "), /say something/); assert.throws(() => s.note("p", "x".repeat(301)), /301 characters/); assert.throws(() => s.note("p", "x", "none"), /no delivery p\/none/); assert.equal(s.list().some(x => x.project === "q"), false);
 });
 test("a choice made in a page is told in the words of the page, and a new version still knows it", t => {

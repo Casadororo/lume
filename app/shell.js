@@ -75,7 +75,7 @@ function rail() {
     sides.length > 1 ? el("div", { className: "sides", role: "group", "aria-label": "O que mostrar" }, ...sides) : null,
     farSign(),
     newer?.version ? el("button", { className: "bare", onclick: () => settingsOpen("update") }, `Atualizar para a ${newer.version}`) : null,
-    home.folder ? el("button", { className: "bare", popovertarget: "news" }, "Avisos", home.notices.some(x => x.unread) ? el("span", { className: "count", title: "Ainda não vistos" }, String(home.notices.filter(x => x.unread).length)) : null) : null,
+    home.folder ? newsButton() : null,
     tool("gear", "Configurações", () => settingsOpen())); fitTop();
 }
 
@@ -85,23 +85,9 @@ function fitTop() {
   nav.replaceWith(el("select", { "aria-label": "Projeto", onchange: e => { project = e.target.value; shown = ""; view = ""; draw(); $("#home").scrollTop = 0; } }, ...[...nav.children].map((b, i) => { const n = b.querySelector(".count")?.textContent, name = b.firstChild.textContent; return el("option", { value: i ? name : "", selected: b.hasAttribute("aria-current") }, n ? `${name} (${n})` : name); })));
 }
 
-// What arrived, the newest first, and the sound. The words of the agent are read when this opens; a delivery, when it is looked at.
-let lit = new Set();
-function news() {
-  const id = x => `${x.key} ${x.n}`, box = $("#news"), top = box.querySelector("ol")?.scrollTop || 0, d = x => all.find(d => x.id && d.project === x.project && d.id === x.id);
-  const row = x => { const on = x.unread || lit.has(id(x)), inside = [el("div", { className: "from" }, on ? el("b", {}, "Novo, ") : null, `${{ words: "recado de ", main: "página principal de " }[x.kind] || ""}${x.project}, ${when(x.at)}${x.kind !== "words" && x.n > 1 ? `, versão ${x.n}` : ""}`), x.title ? el("strong", {}, x.title) : null, x.text ? el("p", {}, x.text) : null];
-    return el("li", {}, d(x) ? el("button", { onclick: () => { box.hidePopover(); goTo(`${x.project}/${x.id}`); } }, ...inside) : el("div", {}, ...inside)); };
-  const check = (key, name) => { const i = el("input", { type: "checkbox", checked: home.bell[key], onchange: () => app.prefs({ [key]: i.checked }) }); return el("label", {}, i, name); };
-  fill(box, home.notices.length ? el("ol", {}, ...home.notices.map(row)) : el("p", { className: "hint" }, "Nada chegou ainda. O que o agente entregar, ou o recado que ele mandar, aparece aqui."),
-    el("div", { className: "how" }, check("sound", "Tocar um som quando chegar algo"), check("boot", `Abrir junto com o ${navigator.platform.startsWith("Win") ? "Windows" : "computador"}`), el("button", { className: "bare", onclick: () => app.trySound() }, "Ouvir o som"),
-      el("p", {}, "Fechar a janela não desliga o Lume. Para desligar, clique com o botão direito no ícone ao lado do relógio e escolha Sair.")));
-  if (box.querySelector("ol")) box.querySelector("ol").scrollTop = top;
-}
-$("#news").addEventListener("beforetoggle", e => { if (e.newState !== "open") return; lit = new Set(home.notices.filter(x => x.unread && x.kind === "words").map(x => `${x.key} ${x.n}`)); news(); if (lit.size) app.readNotices(); });
-
 // Where a notice leads: the page, open; the main page of its project; or, for words alone, the list of notices.
 async function goTo(key) {
-  settingsShut(); await load(); if (key.endsWith("#")) { if (at) await leave(); $("#news").showPopover(); return; }
+  settingsShut(); await load(); if (key.endsWith("#")) { $("#news").showPopover(); return; }
   const page = nows().find(d => keyOf(d) === key); if (page) { if (at) await leave(); project = scope() === page.project ? project : page.project; view = "now"; draw(); $("#home").scrollTop = 0; return; }
   const d = all.find(d => keyOf(d) === key); if (!d) return; if (project && project !== d.project) project = d.project;
   if (d.open) { if (!d.main) view = "pages"; await enter(d, d.n); return; }
@@ -220,7 +206,7 @@ function bar() {
     el("h2", { title: d.main ? d.title : d.text }, at.name || d.versions.find(v => v.n === at.n)?.title || d.title), farSign(),
     last > known && !d.main ? el("button", { className: "came", title: "Abrir. A página que você está lendo só muda quando você clicar", onclick: () => enter(d, last) }, `Chegou a versão ${last}`) : null,
     d.versions.length > 1 && !d.main ? el("select", { "aria-label": "Versão", onchange: e => enter(d, +e.target.value) }, ...[...d.versions].reverse().map(v => el("option", { value: v.n, selected: v.n === at.n }, `Versão ${v.n}${v.n === last ? " (atual)" : ""}, ${when(v.at)}`))) : null,
-    page.back ? tool("back", "Voltar à página anterior", () => app.back()) : null, tool("again", "Recarregar a página", () => { $("#stage").replaceChildren(); place(); app.again(); }), tool("folder", "Abrir a pasta desta versão", () => app.show(at)),
+    page.back ? tool("back", "Voltar à página anterior", () => app.back()) : null, tool("again", "Recarregar a página", () => { $("#stage").replaceChildren(); place(); app.again(); }), tool("folder", "Abrir a pasta desta versão", () => app.show(at)), newsButton(),
     d.run && at.n === last ? el("button", { className: "act", title: d.run, onclick: () => run(d) }, "Executar") : null, at.n === last && owes(d) ? done(d, leave) : null, ...(d.main ? [] : (d.older || []).filter(x => x.n !== at.n)).map(x => el("button", { className: "older", title: `${left(x)}. Abrir`, onclick: () => enter(d, x.n) }, left(x))),
     el("button", { "aria-pressed": String(!wide), onclick: () => { wide = !wide; $("#room").classList.toggle("wide", wide); bar(); } }, wide ? "Mostrar comentários" : "Esconder comentários")); fitBar();
 }
@@ -265,7 +251,7 @@ $("#talk").addEventListener("scroll", inSight, { capture: true, passive: true })
 const place = () => { if (at) { const { x, y, width, height } = $("#stage").getBoundingClientRect(); const s = document.documentElement.style; app.place({ x, y, width, height, round: !wide, h: +s.getPropertyValue("--h") || 0, c: +s.getPropertyValue("--c") || 0 }); } };
 new ResizeObserver(place).observe($("#stage"));
 // Only what changed is drawn again, so a delivery that arrives does not take the words you are writing.
-let last = ""; const take = s => { const was = new Set(all.filter(d => d.isNew).map(d => keyOf(d) + d.n)); last = JSON.stringify(s) + JSON.stringify(at); all = s.list; said = s.said; home = s; if ($("#news").matches(":popover-open")) news(); settingsSync(); for (const [k] of books) if (!all.some(d => d.main && k.startsWith(`${keyOf(d)}/`))) books.delete(k); if (project && !projects().includes(project)) project = ""; if (!document.hasFocus() && all.some(d => d.isNew && !was.has(keyOf(d) + d.n))) shown = ""; };
+let last = ""; const take = s => { const was = new Set(all.filter(d => d.isNew).map(d => keyOf(d) + d.n)); last = JSON.stringify(s) + JSON.stringify(at); all = s.list; said = s.said; home = s; newsTake(); settingsSync(); for (const [k] of books) if (!all.some(d => d.main && k.startsWith(`${keyOf(d)}/`))) books.delete(k); if (project && !projects().includes(project)) project = ""; if (!document.hasFocus() && all.some(d => d.isNew && !was.has(keyOf(d) + d.n))) shown = ""; };
 let kept = null; // the folder whose words are in the hand
 async function load() { const s = await app.all(); if (!s.folder) kept = null; else if (s.folder !== kept) { const h = await app.halves(); kept = s.folder; fill($("#talk")); for (const m of [drafts, picks, remarks]) m.read(h[m.kind]); } if (JSON.stringify(s) + JSON.stringify(at) === last) return; take(s); if (at && !home.folder) { leave(); return; } if (at) { bar(); const f = document.activeElement?.matches?.("#talk textarea"); talk(); if (f) { const back = () => $("#talk textarea")?.focus(); if (document.hasFocus()) back(); else addEventListener("focus", back, { once: true }); } } else draw(); } // taken while the person writes elsewhere, the keyboard would cut an accent from its letter
 app.on("changed", load); app.on("update", update); app.update().then(update); app.on("named", ({ place, names }) => { if (!at || place !== `${at.project}/${at.id}/${at.n}`) return; for (const x of names) called.set(`${place}/${x.key}`, x); talk(); }); app.on("sound", () => { new Audio("sound.wav").play().catch(e => console.error("no sound:", e.message)); });
