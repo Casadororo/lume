@@ -75,18 +75,51 @@ function rail() {
 }
 
 // ---- what arrived ----
+// The same days, sides and rows as the window at the PC (app/news.js). There is no pause here: the phone makes no sound.
+let retell = null; // draws the notices again while their sheet is open
+const dayOf = iso => {
+  const d = new Date(iso), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5);
+  if (days <= 0) return "Hoje"; if (days === 1) return "Ontem";
+  const t = d.toLocaleDateString("pt-BR", days < 7 ? { weekday: "long" } : { day: "numeric", month: "long", ...(d.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) }); return t[0].toUpperCase() + t.slice(1);
+};
+const newWords = () => now.notices.some(x => x.unread && x.kind === "words");
+// Read and seen are one state. These are the calls that any device has: what was seen, and that the words were read.
+async function readAll() {
+  const list = now.notices.filter(x => x.unread && x.kind !== "words").map(x => now.list.find(d => d.project === x.project && d.id === x.id)).filter(Boolean).slice(0, 500).map(ref);
+  if (list.length && !await call("seen", { list })) return; if (newWords() && !await call("read-notices")) return;
+  await load().catch(() => {});
+}
 function notices() {
-  const lit = new Set(now.notices.filter(x => x.unread).map(x => `${x.key} ${x.n}`));
+  let side = now.notices.some(x => x.unread) ? "unread" : "all"; const open = new Set(), box = el("div", { className: "told" }), s = sheet("Avisos", box);
   const row = x => {
-    const d = x.id && [...now.list, ...now.nows].find(d => d.project === x.project && d.id === x.id);
-    const kind = { words: "recado de ", main: "página principal de " }[x.kind] || "", v = x.kind !== "words" && x.n > 1 ? `, versão ${x.n}` : "";
-    const inside = [el("span", { className: "from" }, lit.has(`${x.key} ${x.n}`) ? el("b", {}, "Novo, ") : null, `${kind}${x.project}, ${when(x.at)}${v}`),
-      x.title ? el("strong", {}, x.title) : null, x.text ? el("span", { className: "text" }, x.text) : null];
-    return el("li", {}, d ? el("button", { onclick: () => { s.close(); goTo(d); } }, ...inside) : el("div", {}, ...inside));
+    const d = x.id && [...now.list, ...now.nows].find(d => d.project === x.project && d.id === x.id), words = x.kind === "words", id = `${x.key} ${x.n}`, title = x.title || d?.title || "Página";
+    const pic = words ? el("span", { className: "pic speech" }, icon("say")) : el("span", { className: "pic" }, d && coverOf(d) ? image(coverOf(d), { now: true }) : blank([...title.trim()][0]?.toUpperCase() || "?", keyOf(x)));
+    const from = [x.project, x.kind === "main" ? "página principal" : "", new Date(x.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }), !words && x.n > 1 ? `versão ${x.n}` : ""].filter(Boolean).join(", ");
+    const spoke = words ? el("span", { className: "spoke" }, x.text) : null, whole = el("b", { className: "whole" });
+    const li = el("li", { className: [x.unread ? "unread" : "", words ? "spoken" : "", open.has(id) ? "open" : ""].join(" ").trim() },
+      el("button", { className: "notice", onclick: () => {
+        if (!words) { if (d) { s.close(); goTo(d); } return; }
+        if (whole.textContent) { if (!open.delete(id)) open.add(id); retell(); }
+      } }, el("span", { className: "point" }), pic, el("span", { className: "told-say" }, x.unread ? el("span", { className: "unseen" }, "Não lido. ") : null,
+        words ? [el("span", { className: "unseen" }, `Recado de ${x.project}: `), spoke] : [el("strong", {}, title), x.text ? el("span", { className: "text" }, x.text) : null],
+        el("span", { className: "from" }, el("span", {}, from), whole))),
+      words && d ? el("button", { className: "bare visit", onclick: () => { s.close(); goTo(d); } }, "Abrir a página") : null);
+    return { li, measure: () => { if (words) whole.textContent = open.has(id) ? "Recolher" : spoke.scrollHeight > spoke.clientHeight + 1 ? "Ler tudo" : ""; } };
   };
-  const s = sheet("Avisos", now.notices.length ? el("ol", { className: "told" }, ...now.notices.map(row))
-    : el("p", { className: "hint" }, "Nada chegou ainda. O que o agente entregar, ou o recado que ele mandar, aparece aqui."));
-  if (now.notices.some(x => x.unread && x.kind === "words")) call("read-notices").then(() => load()).catch(() => {});
+  const turn = (v, ...kids) => el("button", { "aria-pressed": String(side === v), onclick: () => { side = v; retell(); } }, ...kids);
+  retell = () => {
+    const scroller = s.querySelector(".in"), top = scroller.scrollTop, fresh = now.notices.filter(x => x.unread).length, list = side === "unread" ? now.notices.filter(x => x.unread) : now.notices;
+    const days = new Map(), rows = list.map(x => { const r = row(x), day = dayOf(x.at); (days.get(day) || days.set(day, []).get(day)).push(r.li); return r; });
+    fill(box, now.notices.length ? el("div", { className: "turn" }, el("div", { className: "sides", role: "group", "aria-label": "Quais avisos" }, turn("unread", "Não lidos", badge(fresh, "Ainda não vistos")), turn("all", "Todos")),
+      el("button", { className: "bare", disabled: !fresh, onclick: readAll }, "Marcar tudo como lido")) : null,
+      list.length ? [...days].map(([day, l]) => el("section", { "aria-label": day }, el("h3", {}, day), el("ol", {}, l)))
+        : el("div", { className: "none" }, el("h3", {}, now.notices.length ? "Tudo lido" : "Nada chegou ainda"), el("p", { className: "hint" }, now.notices.length ? "O que chegar aparece aqui." : "O que o agente entregar, ou o recado que ele mandar, aparece aqui.")));
+    for (const r of rows) r.measure(); scroller.scrollTop = top;
+  };
+  retell(); s.querySelector(".in").scrollTop = 0;
+  // the words of the agent were in front of the person: they are read once the sheet closes
+  // told without a word when it fails: the sheet also closes by itself, when the PC stops answering
+  s.addEventListener("close", () => { retell = null; if (newWords()) gate.api("POST", "/api/read-notices", {}).then(load).catch(() => {}); }, { once: true });
 }
 function goTo(d) {
   if (now.nows.includes(d)) { toNow(d); return; }
@@ -129,7 +162,7 @@ function mains() {
 export function draw() {
   if (!now.read) return; if (!project && names().length > 1 && main.busy()) project = main.where(); // a second project came: this one stays in sight
   if (project && !names().includes(project)) project = "";
-  rail(); const home = $("#home"), top = home.scrollTop; if (sight() === "now" && main.busy() && !mainNow() && pages().length) view = "pages"; // what was begun in a main page that is gone stands there
+  retell?.(); rail(); const home = $("#home"), top = home.scrollTop; if (sight() === "now" && main.busy() && !mainNow() && pages().length) view = "pages"; // what was begun in a main page that is gone stands there
   if (sight() === "now") { main.cover(); agora.draw(nowNow()); return; } agora.leave();
   if (sight() === "main") { main.draw(mainNow(), { open: goTo, projectOf: () => project }); return; }
   if (main.busy()) note("A página principal saiu da lista. Nada foi salvo, e o que você escreveu está aqui, em “Texto seu guardado”.", 9000);

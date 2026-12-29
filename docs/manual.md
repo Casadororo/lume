@@ -10,9 +10,16 @@ você tenha escolhido **Sair**.
   som nem número, e um ponto ao lado do nome diz que mudou desde que você olhou. A hora, no alto dela, abre como ela estava antes. Em
   **Principal**, a página que fica e cresce: os capítulos, cada peça com as versões de antes e o motivo de terem saído, as perguntas que esperam você e as decisões
   com as suas palavras. Só o que mudou desde a sua última visita aparece marcado.
-- **Avisos:** quando algo chega, o Lume toca um som e põe o número de novidades no ícone, na barra de tarefas (no Ubuntu, no dock) e muda o que fica ao lado do relógio.
-  O agente também manda recados, que ficam em **Avisos**, no alto da janela. O som é do próprio app e não depende das notificações do
-  sistema; ele se desliga em **Avisos**. Fechar a janela não desliga o app: para isso, botão direito no ícone ao lado do relógio, **Sair**.
+- **Avisos:** quando algo chega, o Lume toca um som, põe o número de novidades no ícone, na barra de tarefas (no Ubuntu, no dock) e muda o
+  que fica ao lado do relógio. Com a janela à vista e nenhuma página aberta, um cartão no canto mostra o que chegou e sai sozinho.
+  O sino, no alto da janela, abre os **Avisos**: o que chegou, separado por dia, em **Não lidos** e **Todos**, com os recados que o agente
+  manda. Um clique num aviso de página a abre; o botão de marcar, em cada linha, dá o aviso por lido sem abrir nada, o que é o mesmo que
+  marcar a página como vista (uma pergunta sem resposta continua esperando). Os recados que apareceram inteiros contam como lidos quando
+  você fecha o painel; um recado longo, depois de **Ler tudo**. No painel dá para silenciar tudo por 1 hora ou até amanhã às 8h, e no menu
+  de cada aviso, silenciar só o projeto dele; o ícone ao lado do relógio também silencia por 1 hora. Silenciado, nada toca nem mostra
+  cartão, mas tudo entra na lista e no número. O som é do próprio app e não depende das notificações do sistema; ele se desliga no menu do
+  ícone ao lado do relógio. No celular, os avisos têm a mesma lista, sem o silêncio, porque o celular não toca. Fechar a janela não desliga
+  o app: para isso, botão direito no ícone ao lado do relógio, **Sair**.
 - **Versões:** cada entrega é uma cópia congelada. As antigas continuam abrindo.
 - **Escolhas na página:** o que você escolhe fica marcado, e uma barra no canto conta o que falta salvar. **Salvar** ou Ctrl+S manda tudo
   para o agente. **Descartar** desfaz. O que espera aparece também nos comentários, ao lado, e na própria barra quando eles estão
