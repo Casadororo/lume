@@ -111,7 +111,7 @@ function hero(d) {
         old(d).map(x => el("button", { onclick: () => room.enter(d, x.n) }, `Abrir a versão ${x.n}`))) : null));
 }
 function piece(d) {
-  return el("button", { className: "piece", onclick: () => begin(d), "aria-label": `${d.open ? "Abrir" : "Ver"} ${d.title}` },
+  return el("button", { className: "piece", "data-key": keyOf(d), onclick: () => begin(d), "aria-label": `${d.open ? "Abrir" : "Ver"} ${d.title}` },
     el("span", { className: "pic" }, pictureOf(d)), el("span", { className: "say" }, el("strong", {}, d.title),
       el("span", { className: "from" }, d.isNew ? el("b", {}, d.first ? "Nova, " : "Mudou, ") : null, fromOf(d),
         due(d) ? el("b", {}, `, ${due(d)}`) : null, left(d).map(t => el("b", {}, `, ${t}`)), d.open ? null : ", só no PC")));
@@ -137,18 +137,19 @@ export function draw() {
   if (!mine.length) { fill(home, lost, emptyWall()); letterAll(); paintFor(null); return; }
   const fresh = mine.filter(d => d.isNew).sort((a, b) => b.weight - a.weight || b.at.localeCompare(a.at));
   const owed = mine.filter(owes), old = mine.filter(d => !calls(d)), all = [...fresh, ...owed, ...old];
-  const d = all.find(x => keyOf(x) === shown) || all[0], rest = l => l.filter(x => x !== d);
+  // the one in the window is in no row, and may be an old one: without one chosen, the newest stands there
+  const d = all.find(x => keyOf(x) === shown) || fresh[0] || owed[0] || old.reduce((a, b) => (a && a.at >= b.at ? a : b), null), rest = l => l.filter(x => x !== d), back = globalThis.holdFocus(home);
   const shelf = (name, l, className, more) => (l.length ? el("section", { className: "shelf" },
     el("header", {}, el("h2", {}, name), more), el("div", { className: `wall ${className}` }, ...l.map(piece))) : null);
   const seen = fresh.length > 1 ? el("button", { className: "bare", onclick: async () => {
     if (await call("seen", { list: fresh.map(ref) })) load().catch(() => {});
   } }, "Marcar tudo como visto") : null;
   fill(home, lost, nowRows(), hero(d), mains(), shelf("Desde a última vez que você olhou", rest(fresh), "rows", seen),
-    shelf("Esperando a sua resposta", rest(owed), "rows"), shelf(fresh.length || owed.length ? "Já vistas" : "Todas já vistas", rest(old), "grid"));
-  letterAll(); paintFor(d); home.scrollTop = top;
+    shelf("Esperando a sua resposta", rest(owed), "rows"), globalThis.seenShelf(scope(), rest(old)).draw({ el, card: piece, wall: "wall grid", title: fresh.length || owed.length ? "Já vistas" : "Todas já vistas" }));
+  letterAll(); paintFor(d); home.scrollTop = top; back();
 }
 export const any = main.any;
 // The session ended: the screen is emptied, and what was typed and where one was wait for the same device.
 export function put() { main.put(); agora.forget(); clear(); }
-export function reset() { project = view = shown = ""; main.reset(); main.forget(); agora.forget(); clear(); }
+export function reset() { project = view = shown = ""; globalThis.seenShelf.forget(); main.reset(); main.forget(); agora.forget(); clear(); }
 function clear() { for (const q of ["#top", "#home", "#foot"]) fill($(q)); }
