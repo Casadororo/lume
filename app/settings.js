@@ -49,7 +49,7 @@ function setGeneral() {
 const setTomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); return d.getTime(); };
 // Which of the three choices a pause is: the one until the morning ends at eight sharp, which an hour from a press hardly ever does.
 const setPauseIs = t => { if (!(t > Date.now())) return "off"; const d = new Date(t); return d.getHours() === 8 && !d.getMinutes() && !d.getSeconds() && !d.getMilliseconds() ? "morning" : "hour"; };
-const setTill = t => { const d = new Date(t), h = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); return d.toDateString() === new Date().toDateString() ? `até as ${h}` : `até amanhã às ${h}`; };
+const setTill = t => { const d = new Date(t), h = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); return d.toDateString() === new Date().toDateString() ? `até às ${h}` : `até amanhã às ${h}`; };
 function setNotices() {
   const sound = setSwitch(on => setPref(rings, "sound", on, home.bell.sound));
   const rings = setRow("Som", "Toca quando chega uma entrega ou um recado.", el("button", { onclick: () => app.trySound() }, "Ouvir"), sound);
