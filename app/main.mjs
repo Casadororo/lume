@@ -20,6 +20,7 @@ import { beside, choose, data, folder, prefs, setPrefs } from "../src/where.mjs"
 import { bell, boot } from "./bell.mjs";
 import { writeCommand } from "./command.mjs";
 import { isHere, launch } from "./run.mjs";
+import { updates } from "./update.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url)), QUIET = !!process.env.LUME_QUIET;
 const privileges = { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true };
@@ -185,11 +186,9 @@ function check() {
 // From the icon beside the clock or the shortcut: the window in front.
 function show() { if (prefs().left) setPrefs({ left: false }); if (!win) open(); else { if (win.isMinimized()) win.restore(); if (!QUIET) { win.show(); win.focus(); } } }
 
-// The pages are shown by a browser that came with this version, and it gets old. Once a day the app asks GitHub for the number of the last
-// release, with no word about this computer. A newer one is a button in the window; nothing is fetched or installed by itself.
-let newer = ""; const older = (a, b) => { const [x, y] = [a, b].map(v => v.split(".").map(Number)), i = x.findIndex((n, k) => n !== y[k]); return i >= 0 && x[i] < y[i]; };
-const heard = tag => { const v = /^v(\d+\.\d+\.\d+)$/.exec(tag)?.[1]; if (v && older(app.getVersion(), v)) { newer = v; tell("changed"); } };
-const lookForNewer = async () => { try { const r = await net.fetch("https://api.github.com/repos/Casadororo/lume/releases/latest"); if (r.ok) heard((await r.json()).tag_name); } catch { /* no network, nothing to tell */ } };
+// Only the installed app is replaced by a newer one. In a test nothing is installed: the test hears which file would be.
+const INSTALLED = app.isPackaged && !QUIET && !process.env.LUME_DATA, newer = updates({ version: app.getVersion(), dir: path.join(process.env.LUME_DATA || process.env.LOCALAPPDATA || process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "lume-update"),
+  auto: () => prefs().update, fetch: (...a) => net.fetch(...a), tell: x => tell("update", x), quit: () => app.quit(), ...(QUIET && { start: f => { app.emit("lume:install", f); return app; } }) }); app.on("quit", newer.quitting);
 
 // Not the internet: this computer, the network around it, and names that only mean something there. ts.net: the person's own computers in Tailscale, this one among them.
 const HOME = /^(?:(?:0|10|127)(?:\.\d+){3}|(?:169\.254|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))(?:\.\d+){2}|\[.*\]|[^.]+|.*\.(?:localhost|local|lan|internal|intranet|corp|home|home\.arpa|ts\.net))$/, near = u => { try { return HOME.test(new URL(u).hostname.replace(/\.+$/, "")); } catch { return true; } };
@@ -466,7 +465,7 @@ nativeTheme.on("updated", () => { if (win && !win.isDestroyed()) win.setTitleBar
 // Only the shell may ask for these.
 const ask = (name, f) => ipcMain.handle(name, (e, ...a) => { if (!win || e.sender !== win.webContents || !e.senderFrame?.url.startsWith("lume://app/")) throw new Error("not for you"); return f(...a); });
 const known = d => { if (!d || !isName(d.project) || !isName(d.id) || !Number.isInteger(d.n)) throw new Error("no such delivery"); return d; };
-ask("all", () => (store ? { folder: store.root, list: listed(), said: said(), newer, pending: waiting().map(([key, x]) => ({ key: flat(key), id: key, ...x, text: textOf(now, key, x, store.answers(now.project, now.id, now.n).get(key)) })), left: now ? spare(now, waiting()).map(([slot, w]) => ({ slot, text: w.text, about: w.stood ? `Estava antes em “${w.question}”` : `Escrito para “${w.question || ""}”${w.choice ? `, “${w.choice}”` : ""}` })) : [], notices: heardOf(), far: far?.sign(), farShut: far?.shut(), bell: { sound: prefs().sound, boot: boot() } } : { folder: null, lost, usual: usual(), exists: Store.is(usual()), list: [], said: {}, far: far?.sign(), farShut: far?.shut() }));
+ask("all", () => (store ? { folder: store.root, list: listed(), said: said(), pending: waiting().map(([key, x]) => ({ key: flat(key), id: key, ...x, text: textOf(now, key, x, store.answers(now.project, now.id, now.n).get(key)) })), left: now ? spare(now, waiting()).map(([slot, w]) => ({ slot, text: w.text, about: w.stood ? `Estava antes em “${w.question}”` : `Escrito para “${w.question || ""}”${w.choice ? `, “${w.choice}”` : ""}` })) : [], notices: heardOf(), far: far?.sign(), farShut: far?.shut(), bell: { sound: prefs().sound, boot: boot() } } : { folder: null, lost, usual: usual(), exists: Store.is(usual()), list: [], said: {}, far: far?.sign(), farShut: far?.shut() }));
 ask("start", async other => {
   let dir = usual();
   if (other) { const r = await dialog.showOpenDialog(win, { title: "Onde ficam as entregas", buttonLabel: "Usar esta pasta", defaultPath: store ? path.dirname(store.root) : app.getPath("documents"), properties: ["openDirectory", "createDirectory"] }); if (r.canceled) return ""; try { dir = home(r.filePaths[0]); } catch (e) { return `Não consegui ler esta pasta. ${e.message}`; } }
@@ -492,9 +491,10 @@ const FAR = { on: o => far.turnOn({ host: o?.host, day: o?.day ?? null }), off: 
   copy: what => { const s = far.state(), t = { address: s.address, on: s.commands.on.join("\r\n"), off: s.commands.off.join("\r\n"), ...s.typed }[what]; if (t && !QUIET) clipboard.writeText(t); return !!t; } };
 ask("far", () => (far ? { ...far.state(), boot: boot(), folder: data() } : null));
 ask("far-do", (what, ...a) => { if (!far || !Object.hasOwn(FAR, what)) throw new Error("no such act"); return FAR[what](...a); });
-ask("prefs", p => { if (typeof p?.boot === "boolean") boot(p.boot); if (typeof p?.sound === "boolean") setPrefs({ sound: p.sound }); ringer.menu(); tell("changed"); });
+ask("prefs", p => { if (typeof p?.boot === "boolean") boot(p.boot); if (typeof p?.sound === "boolean") setPrefs({ sound: p.sound }); if (typeof p?.update === "boolean") { setPrefs({ update: p.update }); newer.turned(); } ringer.menu(); tell("changed"); });
 ask("try-sound", () => play());
-ask("newer", () => { if (!QUIET) shell.openExternal("https://github.com/Casadororo/lume/releases/latest"); });
+ask("update", what => { if (what === "look") newer.look(); if (what === "go") newer.go(); return INSTALLED || QUIET ? newer.state() : null; });
+ask("release", () => { if (!QUIET) shell.openExternal("https://github.com/Casadororo/lume/releases/latest"); });
 ask("reveal", async () => { const mine = view; await ready; if (mine && view === mine) { mine.setVisible(true); mine.webContents?.focus(); } });
 ask("write", key => { if (typeof key !== "string" || !view || !drafts[placeOf(now)]?.given[key]?.asks) return; if (key !== writing) settle(); writing = key; strip("", true); view.webContents.send("show", key); });
 ask("beside", l => { if (!now || !Array.isArray(l)) return; const was = lastOwn !== null && rowsIn.get(lastOwn) === false; rowsIn = new Map(l.filter(Array.isArray).map(([k, on]) => [k, on === true])); if (frame?.round && waiting().length && was !== (lastOwn !== null && rowsIn.get(lastOwn) === false)) strip(); });
@@ -607,7 +607,7 @@ else {
     }
     session.defaultSession.setPermissionRequestHandler((_w, _p, yes) => yes(false)); quiet();
     ringer.start(); openFar(); const last = folder(); if (last) { if (fs.existsSync(last)) use(last); else lost = last; }
-    if (app.isPackaged && !QUIET && !process.env.LUME_DATA) { writeCommand(); lookForNewer(); setInterval(lookForNewer, 864e5).unref(); } if (QUIET) app.on("lume:latest", heard);
+    if (INSTALLED) { writeCommand(); newer.look(); setInterval(newer.look, 864e5).unref(); } if (QUIET) app.on("lume:latest", newer.heard);
     if (process.argv.includes("--tray")) count(); else show();
   });
 }

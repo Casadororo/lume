@@ -52,7 +52,7 @@ jobs:
       - name: npm test, in the Node of the app
         if: ${{ !cancelled() }}
         shell: bash
-        run: ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/electron.exe --test test/store.test.mjs test/cli.test.mjs
+        run: ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/electron.exe --test test/store.test.mjs test/cli.test.mjs test/update.test.mjs
 
   # The same on Ubuntu, which lets no program without a profile build the sandbox: here the helper of Electron
   # builds it, as root. The restriction of the system stays on, and so does the sandbox.
@@ -72,7 +72,7 @@ jobs:
         if: ${{ !cancelled() }}
       - name: npm test, in the Node of the app
         if: ${{ !cancelled() }}
-        run: ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/electron --test test/store.test.mjs test/cli.test.mjs
+        run: ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/electron --test test/store.test.mjs test/cli.test.mjs test/update.test.mjs
 
   # The rule of main asks for a check called test, and a job that runs on two systems has two other names. This one
   # is right only when all that has to be right besides `app` is, so Ubuntu holds a merge as Windows does.

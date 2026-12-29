@@ -1,5 +1,5 @@
 # test/installed.ps1 <installer>: what a person gets. Installs, starts the app, delivers with the installed command, waits for the picture
-# the app takes of the page, and uninstalls. It changes the account it runs in, so it runs only on the machines of the CI.
+# the app takes of the page, puts a version in place as the app does with a newer one, and uninstalls. It changes the account it runs in, so it runs only on the machines of the CI.
 param([Parameter(Mandatory)] [string] $installer)
 $ErrorActionPreference = "Stop"
 if (-not $env:CI) { throw "this installs and uninstalls Lume for real: only in the CI" }
@@ -31,9 +31,16 @@ $drawn = "$vault\.lume\capas\ci\hello-1.jpg"; Until "the app drew the page" 90 {
 Add-Type -AssemblyName System.Drawing; $b = [Drawing.Bitmap]::new($drawn); $c = $b.GetPixel($b.Width / 2, $b.Height - 40); $b.Dispose()
 if ([Math]::Abs($c.R - 0xd8) + [Math]::Abs($c.G - 0x43) + [Math]::Abs($c.B - 0x2a) -gt 30) { throw "the picture is not the one of the page: $c" }
 
-Get-Process Lume -ErrorAction SilentlyContinue | Where-Object Path -eq $exe | Stop-Process -Force
+# A version goes in as a newer one does: the app starts the installer and ends, and the new one opens by itself. A copy of the installer stands where the app keeps it, and goes away with the app
+$here = { Get-Process Lume -ErrorAction SilentlyContinue | Where-Object Path -eq $exe }; $newer = "$env:LOCALAPPDATA\lume-update\lume-999.0.0.exe"; New-Item -ItemType Directory -Force (Split-Path $newer) | Out-Null; Copy-Item $installer $newer
+Set-Content "$dir\resources\app\LICENSE" "of the version before"; node --input-type=module -e "import { put } from './app/update.mjs'; put(process.argv[1])" $newer; if ($LASTEXITCODE) { throw "the installer did not start" }
+& $here | Stop-Process -Force; Until "the newer version opened by itself" 120 { (& $here) -and -not (Get-Process lume-999.0.0 -ErrorAction SilentlyContinue) }
+if ((Get-FileHash "$dir\resources\app\LICENSE").Hash -ne (Get-FileHash LICENSE).Hash) { throw "the installer changed nothing" }
+
+& $here | Stop-Process -Force
 Start-Process $uninstall "/S" -Wait
 Until "the app is gone" 60 { -not (Test-Path $exe) }
+if (Test-Path (Split-Path $newer)) { throw "the newer version that was fetched stayed" }
 Until "the command is gone" 15 { -not (Get-ChildItem "$commands\*" -Include "lume", "lume.cmd", "lume.exe", "vitrine", "vitrine.cmd" -ErrorAction SilentlyContinue) }
 if (& $found) { throw "Windows still lists it" }
 if (-not (Test-Path "$vault\ci\hello\v1\index.html")) { throw "the deliveries must stay" }
