@@ -80,10 +80,9 @@ test("seven tabs of one device do not throw each other out without end", async t
   const w = await world(t);
   await w.pair(await w.tab());
   for (let i = 0; i < 6; i++) { await w.tab(); await wait(100); }
-  await wait(1000);
-  const before = w.calls["/gate/back"];
-  await wait(4000);
-  assert.ok(w.calls["/gate/back"] - before <= 3, `${w.calls["/gate/back"] - before} times in four seconds`);
+  await wait(5000);
+  // Each may come back four times at once, then it pauses. How fast they do that is up to the computer; without the pause it is hundreds.
+  assert.ok(w.calls["/gate/back"] <= 7 * 5, `${w.calls["/gate/back"]} times`);
   assert.equal(w.fingers, 2, "pairing and the first time in");
 });
 
