@@ -9,7 +9,7 @@ body:has(> #far-drop:popover-open) :is(#top, #top h1, #bar) { app-region: no-dra
 svg.led.warn { width: 14px; height: 13px; border-radius: 0; background: none; box-shadow: none; overflow: visible; fill: light-dark(oklch(.6 .15 62), oklch(.83 .16 78)); filter: drop-shadow(0 0 4px light-dark(oklch(.75 .16 70 / .75), oklch(.83 .16 78 / .6))); }
 
 /* The stills of the views that have stepped aside, each where it stood. */
-.far-still { position: fixed; border-radius: 6px; pointer-events: none; }
+.far-still { position: fixed; border-radius: 6px; object-fit: contain; object-position: left top; pointer-events: none; } /* one that is not of the view's size is never stretched: an edge stays empty */
 #far-drop { position: fixed; inset: auto; width: 320px; max-height: calc(100vh - var(--bar) - 16px); margin: 0; padding: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; border: 1px solid var(--edge); border-radius: 8px; background: var(--deep); color: var(--ink); box-shadow: 0 12px 32px rgb(0 0 0 / .28); app-region: no-drag; }
 #far-drop:focus { outline: none; } #far-drop p { font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 #far-drop header { display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: center; column-gap: 11px; padding: 16px 18px 15px; } #far-drop header .led { justify-self: center; } #far-drop h2 { font-size: 19px; font-weight: 800; font-stretch: 112%; line-height: 1.25; } #far-drop header p { grid-column: 2; margin-top: 2px; color: var(--soft); font-variant-numeric: tabular-nums; }
