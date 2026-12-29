@@ -8,3 +8,15 @@ export function notices(store, seen) {
   for (const project of store.projects()) store.notes(project).forEach((m, i) => out.push({ key: `${project}#`, n: i + 1, kind: "words", project, id: m.delivery || null, at: m.at, title: "", text: m.text, quiet: false, unread: (seen.words?.[project] || 0) <= i }));
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
+
+// The page "Agora" of each project, with what is new or changed in it since the person last looked. The first time all of it is, so nothing is marked.
+// It is in no notice and in no number: it is there when the person wants to read. seen.now: { "project/now": { n, marks } }.
+export const nowsOf = (store, seen) => store.nows().map(d => {
+  const marks = store.book(d.project, d.id, d.n)?.marks || {}, was = seen.now?.[keyOf(d)], had = was?.marks || {};
+  return { ...d, later: was?.n !== d.n, marks: was ? Object.fromEntries(Object.keys(marks).filter(id => !Object.hasOwn(had, id) || had[id] !== marks[id]).map(id => [id, Object.hasOwn(had, id) ? "changed" : "new"])) : {} };
+});
+// Gives whether there is something to remember. An older version that a device still shows says nothing about the last one.
+export function sawNow(store, seen, d) {
+  const b = store.book(d.project, d.id, d.n); if (!b || store.versions(d.project, d.id).at(-1) !== d.n || seen.now?.[keyOf(d)]?.n === d.n) return false;
+  (seen.now ||= {})[keyOf(d)] = { n: d.n, marks: b.marks }; return true;
+}

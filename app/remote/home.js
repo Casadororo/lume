@@ -1,25 +1,41 @@
 // The deliveries: what is new first, then what waits for an answer, then the ones that were seen. A project may have a
 // main page beside them (main.js). On a phone the controls lie at the bottom, where the thumb is.
+import * as gate from "/gate.js";
 import * as main from "/main.js";
 import * as room from "/room.js";
-import { $, blank, el, fill, hueOf, icon, image, isKept, letterAll, note, paintWith, sheet, sign, tool, when } from "/look.js";
+import { $, blank, el, fill, hueOf, icon, image, isKept, letterAll, note, paint, paintOf, paintWith, rested, sheet, sign, tool, when } from "/look.js";
 import { answerTo, call, calls, coverOf, due, keyOf, load, now, owes, ref, waiting } from "/state.js";
 
 let project = "", view = "", shown = "", leaveGate = () => {}, waits = () => false;
 // w: () => whether the person chose or wrote something that is not sent yet
 export const onLeave = (f, w) => { leaveGate = f; waits = w; };
-const names = () => [...new Set(now.list.map(d => d.project))].sort();
+const names = () => [...new Set([...now.list, ...now.nows].map(d => d.project))].sort();
 const scope = () => project || (names().length === 1 ? names()[0] : "");
 const mainNow = () => (scope() ? now.list.find(d => d.main && d.project === scope()) : null);
+const nowNow = () => (scope() ? now.nows.find(d => d.project === scope()) : null);
 const pages = () => now.list.filter(d => !d.main && (!scope() || d.project === scope()));
 const news = p => now.list.filter(d => !p || d.project === p).reduce((n, d) => n + (d.main ? waiting(d) : calls(d) ? 1 : 0), 0);
 function sight() {
-  if (!mainNow()) return "pages"; if (!pages().length) return "main";
-  return view ||= pages().some(calls) ? "pages" : "main";
+  const l = [nowNow() && "now", mainNow() && "main", pages().length && "pages"].filter(Boolean); if (l.length < 2) return l[0] || "pages";
+  return l.includes(view) ? view : view = pages().some(calls) ? "pages" : l[0];
 }
 const badge = (n, what = "Para você ver ou responder") => (n ? el("span", { className: "count", title: what }, String(n)) : null);
 const pictureOf = (d, now) => (coverOf(d) ? image(coverOf(d), { now }) : blank(d.title, keyOf(d)));
 const paintFor = d => paintWith(d && coverOf(d), d ? { h: hueOf(keyOf(d)), c: .05 } : undefined);
+
+// ---- the page "Agora" of a project: app/now.js, the same as at the PC ----
+const dot = d => (d.later ? el("span", { className: "dot", role: "img", "aria-label": "mudou" }) : null);
+const fileOf = (d, f) => `/api/file/${keyOf(d)}/${d.n}/${f.split("/").map(encodeURIComponent).join("/")}`;
+const solid = color => { const c = document.createElement("canvas"), g = c.getContext("2d"); c.width = c.height = 1; g.fillStyle = color; g.fillRect(0, 0, 1, 1); return c; };
+const agora = globalThis.nowView({ el, fill, when, rested, book: d => gate.api("GET", `/api/book/${keyOf(d)}/${d.n}`), picture: (d, f) => image(fileOf(d, f)),
+  seen: d => call("saw", { ...ref(d), ids: null }), there: () => !document.hidden && !room.isOpen() && sight() === "now", lost: () => note("A página Agora não chegou. Tente de novo."),
+  paint(d, page) {
+    const f = page.cover || page.parts.flatMap(p => p.items).find(i => i.picture)?.picture, own = { h: hueOf(keyOf(d)), c: .05 };
+    if (page.color) { paintWith("", paintOf(solid(page.color))); return; } paintWith(f && !/\.svg$/i.test(f) ? fileOf(d, f) : "", own);
+  } });
+const nowRows = () => (scope() || !now.nows.length ? null : el("div", { className: "nows" }, ...now.nows.map(d => el("button", { onclick: () => toNow(d) },
+  el("span", { className: "from" }, `Agora em ${d.project}, ${when(d.at)}`), el("strong", {}, d.title), dot(d)))));
+function toNow(d) { project = scope() === d.project ? project : d.project; view = "now"; draw(); $("#home").scrollTop = 0; }
 
 // ---- where one is ----
 function turn(p) { project = p; view = ""; shown = ""; main.reset(); draw(); $("#home").scrollTop = 0; } // what was being written stays with its page
@@ -43,14 +59,14 @@ function sure() {
       el("button", { onclick: go(false) }, el("b", {}, can ? "Sair e jogar fora" : "Sair e perder"))));
 }
 function rail() {
-  const several = names().length > 1, sides = mainNow() && pages().length, fresh = now.notices.filter(x => x.unread).length;
+  const several = names().length > 1, fresh = now.notices.filter(x => x.unread).length;
   const side = (v, name, n) => el("button", { "aria-pressed": String(sight() === v), onclick: () => {
     if (sight() !== v) { view = v; draw(); $("#home").scrollTop = 0; }
-  } }, name, badge(n));
+  } }, name, typeof n === "number" ? badge(n) : n);
   const choose = several ? el("button", { className: "bare where", onclick: projects }, el("span", {}, project || "Todos"),
     project ? null : badge(news("")), icon("down")) : null;
-  const both = sides ? el("div", { className: "sides", role: "group", "aria-label": "O que mostrar" },
-    side("main", "Principal", waiting(mainNow())), side("pages", "Páginas", pages().filter(calls).length)) : null;
+  const sides = [nowNow() && side("now", "Agora", dot(nowNow())), mainNow() && side("main", "Principal", waiting(mainNow())), pages().length && side("pages", "Páginas", pages().filter(calls).length)].filter(Boolean);
+  const both = sides.length > 1 ? el("div", { className: "sides", role: "group", "aria-label": "O que mostrar" }, sides) : null;
   const bell = el("button", { className: "bare bell", onclick: notices, "aria-label": fresh ? `Avisos, ${fresh} novos` : "Avisos" },
     icon("bell"), el("span", {}, "Avisos"), badge(fresh, "Ainda não vistos"));
   fill($("#top"), el("h1", {}, "Lume"), choose, tool("more", "Este aparelho", about)); fill($("#foot"), both, bell);
@@ -60,7 +76,7 @@ function rail() {
 function notices() {
   const lit = new Set(now.notices.filter(x => x.unread).map(x => `${x.key} ${x.n}`));
   const row = x => {
-    const d = x.id && now.list.find(d => d.project === x.project && d.id === x.id);
+    const d = x.id && [...now.list, ...now.nows].find(d => d.project === x.project && d.id === x.id);
     const kind = { words: "recado de ", main: "página principal de " }[x.kind] || "", v = x.kind !== "words" && x.n > 1 ? `, versão ${x.n}` : "";
     const inside = [el("span", { className: "from" }, lit.has(`${x.key} ${x.n}`) ? el("b", {}, "Novo, ") : null, `${kind}${x.project}, ${when(x.at)}${v}`),
       x.title ? el("strong", {}, x.title) : null, x.text ? el("span", { className: "text" }, x.text) : null];
@@ -71,6 +87,7 @@ function notices() {
   if (now.notices.some(x => x.unread && x.kind === "words")) call("read-notices").then(() => load()).catch(() => {});
 }
 function goTo(d) {
+  if (now.nows.includes(d)) { toNow(d); return; }
   if (project && project !== d.project) project = d.project;
   if (d.main) { project = scope() === d.project ? project : d.project; view = "main"; draw(); $("#home").scrollTop = 0; return; }
   if (d.open) room.enter(d); else { view = "pages"; shown = keyOf(d); draw(); $("#home").scrollTop = 0; }
@@ -110,7 +127,8 @@ function mains() {
 export function draw() {
   if (!now.read) return; if (!project && names().length > 1 && main.busy()) project = main.where(); // a second project came: this one stays in sight
   if (project && !names().includes(project)) project = "";
-  rail(); const home = $("#home"), top = home.scrollTop;
+  rail(); const home = $("#home"), top = home.scrollTop; if (sight() === "now" && main.busy() && !mainNow() && pages().length) view = "pages"; // what was begun in a main page that is gone stands there
+  if (sight() === "now") { main.cover(); agora.draw(nowNow()); return; } agora.leave();
   if (sight() === "main") { main.draw(mainNow(), { open: goTo, projectOf: () => project }); return; }
   if (main.busy()) note("A página principal saiu da lista. Nada foi salvo, e o que você escreveu está aqui, em “Texto seu guardado”.", 9000);
   main.cover(); home.className = ""; const mine = pages(), lost = main.section(main.gone(draw));
@@ -123,12 +141,12 @@ export function draw() {
   const seen = fresh.length > 1 ? el("button", { className: "bare", onclick: async () => {
     if (await call("seen", { list: fresh.map(ref) })) load().catch(() => {});
   } }, "Marcar tudo como visto") : null;
-  fill(home, lost, hero(d), mains(), shelf("Desde a última vez que você olhou", rest(fresh), "rows", seen),
+  fill(home, lost, nowRows(), hero(d), mains(), shelf("Desde a última vez que você olhou", rest(fresh), "rows", seen),
     shelf("Esperando a sua resposta", rest(owed), "rows"), shelf(fresh.length || owed.length ? "Já vistas" : "Todas já vistas", rest(old), "grid"));
   letterAll(); paintFor(d); home.scrollTop = top;
 }
 export const any = main.any;
 // The session ended: the screen is emptied, and what was typed and where one was wait for the same device.
-export function put() { main.put(); clear(); }
-export function reset() { project = view = shown = ""; main.reset(); main.forget(); clear(); }
+export function put() { main.put(); agora.forget(); clear(); }
+export function reset() { project = view = shown = ""; main.reset(); main.forget(); agora.forget(); clear(); }
 function clear() { for (const q of ["#top", "#home", "#foot"]) fill($(q)); }

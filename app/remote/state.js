@@ -3,7 +3,7 @@
 import * as gate from "/gate.js";
 import { isKept, keeps, note } from "/look.js";
 
-export const now = { list: [], said: {}, notices: [], shut: false, can: new Set(), device: "", read: false };
+export const now = { list: [], nows: [], said: {}, notices: [], shut: false, can: new Set(), device: "", read: false };
 let heard = () => {}, last = "", asking = null, again = false, turn = 0;
 export const onChange = f => { heard = f; };
 
@@ -14,7 +14,7 @@ export async function load() {
     do {
       again = false; const s = await gate.api("GET", "/api/all"), text = JSON.stringify(s); for (const p of parts) await p.read?.();
       if (mine !== turn) return; // the session ended meanwhile: nothing of it is kept
-      Object.assign(now, { list: s.list, said: s.said, notices: s.notices, shut: !!s.shut, read: true });
+      Object.assign(now, { list: s.list, nows: s.nows, said: s.said, notices: s.notices, shut: !!s.shut, read: true });
       if (text !== last) { last = text; heard(); }
     } while (again);
   })().finally(() => { if (asking === run) asking = null; });
@@ -22,7 +22,7 @@ export async function load() {
 }
 export function empty() {
   turn++; asking = null; again = false;
-  Object.assign(now, { list: [], said: {}, notices: [], shut: false, can: new Set(), device: "", read: false }); last = "";
+  Object.assign(now, { list: [], nows: [], said: {}, notices: [], shut: false, can: new Set(), device: "", read: false }); last = "";
 }
 
 const WHY = {

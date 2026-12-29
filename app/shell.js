@@ -66,12 +66,13 @@ const sign = text => { const h = el("h2", { className: "sign" }, text); h.datase
 function letterAll() { for (const h of document.querySelectorAll(".sign")) { const label = h.closest(".label"); letter(h, label ? Math.max(64, Math.min(label.clientHeight * .58, label.clientHeight - 126 - Math.min(130, label.querySelector("p")?.scrollHeight || 0))) : 260); } }
 
 function rail() {
-  const names = [...new Set(all.map(d => d.project))].sort(), main = mainNow(), pages = all.filter(d => !d.main && (!scope() || d.project === scope())), news = p => all.filter(d => !p || d.project === p).reduce((n, d) => n + (d.main ? waiting(d) : calls(d) ? 1 : 0), 0);
-  const side = (v, name, n) => el("button", { "aria-pressed": String(sight() === v), onclick: () => { if (sight() === v) return; view = v; draw(); $("#home").scrollTop = 0; } }, name, n ? el("span", { className: "count", title: "Para você ver ou responder" }, String(n)) : null);
+  const names = projects(), main = mainNow(), pages = all.filter(d => !d.main && (!scope() || d.project === scope())), news = p => all.filter(d => !p || d.project === p).reduce((n, d) => n + (d.main ? waiting(d) : calls(d) ? 1 : 0), 0);
+  const side = (v, name, n) => el("button", { "aria-pressed": String(sight() === v), onclick: () => { if (sight() === v) return; view = v; draw(); $("#home").scrollTop = 0; } }, name, typeof n === "number" ? (n ? el("span", { className: "count", title: "Para você ver ou responder" }, String(n)) : null) : n);
+  const sides = [nowNow() && side("now", "Agora", dot(nowNow())), main && side("main", "Principal", waiting(main)), pages.length && side("pages", "Páginas", pages.filter(calls).length)].filter(Boolean);
   const row = (p, name) => el("button", { "aria-current": project === p ? "page" : null, onclick: () => { project = p; shown = ""; view = ""; draw(); $("#home").scrollTop = 0; } }, name, news(p) ? el("span", { className: "count", title: "Para você ver ou responder" }, String(news(p))) : null);
   const item = (text, f, title) => el("button", { title, onclick: () => { $("#menu").hidePopover(); f(); } }, text);
   fill($("#top"), el("h1", {}, "Lume"), el("nav", { "aria-label": "Projetos" }, ...(names.length > 1 ? [row("", "Todos"), ...names.map(p => row(p, p))] : [])),
-    main && pages.length ? el("div", { className: "sides", role: "group", "aria-label": "O que mostrar" }, side("main", "Principal", waiting(main)), side("pages", "Páginas", pages.filter(calls).length)) : null,
+    sides.length > 1 ? el("div", { className: "sides", role: "group", "aria-label": "O que mostrar" }, ...sides) : null,
     farSign(),
     home.newer ? el("button", { className: "bare", title: "Abre a página de download", onclick: () => app.newer() }, `Baixar a versão ${home.newer}`) : null,
     home.folder ? el("button", { className: "bare", popovertarget: "news" }, "Avisos", home.notices.some(x => x.unread) ? el("span", { className: "count", title: "Ainda não vistos" }, String(home.notices.filter(x => x.unread).length)) : null) : null,
@@ -102,6 +103,7 @@ $("#news").addEventListener("beforetoggle", e => { if (e.newState !== "open") re
 // Where a notice leads: the page, open; the main page of its project; or, for words alone, the list of notices.
 async function goTo(key) {
   await load(); if (key.endsWith("#")) { if (at) await leave(); $("#news").showPopover(); return; }
+  const page = nows().find(d => keyOf(d) === key); if (page) { if (at) await leave(); project = scope() === page.project ? project : page.project; view = "now"; draw(); $("#home").scrollTop = 0; return; }
   const d = all.find(d => keyOf(d) === key); if (!d) return; if (project && project !== d.project) project = d.project;
   if (d.open) { if (!d.main) view = "pages"; await enter(d, d.n); return; }
   if (at) await leave(); if (d.main) { project = scope() === d.project ? project : d.project; view = "main"; } else { view = "pages"; shown = d.id && key; } draw(); $("#home").scrollTop = 0;
@@ -147,33 +149,41 @@ function piece(d) {
 }
 
 // A project may have a main page beside its deliveries. It is what one sees first, unless a delivery is waiting.
-const scope = () => project || (new Set(all.map(d => d.project)).size === 1 ? all[0].project : ""), mainNow = () => (scope() ? all.find(d => d.main && d.project === scope()) : null);
+const nows = () => home.nows || [], projects = () => [...new Set([...all, ...nows()].map(d => d.project))].sort();
+const scope = () => project || (projects().length === 1 ? projects()[0] : ""), nowNow = () => (scope() ? nows().find(d => d.project === scope()) : null), mainNow = () => (scope() ? all.find(d => d.main && d.project === scope()) : null);
 // A question is answered when the last answer under its id was given to the same words: another version may ask something else under it.
 const lastTo = (d, id) => (said[d.project] || []).find(l => l.kind === "choice" && l.delivery === d.id && l.key === id), plain = t => String(t ?? "").replace(/\s+/g, " ").trim();
 const answerTo = (d, q) => { const l = lastTo(d, q.id); return l && plain(l.question) === plain(q.title) && (!l.value || q.options.some(o => o.id === l.value.pick && plain(o.name) === plain(l.value.name))) ? l : undefined; }, waiting = d => (d.isNew ? 1 : Object.keys(d.marks).length) + d.questions.filter(q => !answerTo(d, q)).length;
-function sight() { const pages = all.filter(d => !d.main && (!scope() || d.project === scope())); if (!mainNow()) return "pages"; if (!pages.length) return "main"; return view ||= pages.some(calls) ? "pages" : "main"; }
+function sight() { const pages = all.filter(d => !d.main && (!scope() || d.project === scope())); const l = [nowNow() && "now", mainNow() && "main", pages.length && "pages"].filter(Boolean); if (l.length < 2) return l[0] || "pages"; return l.includes(view) ? view : view = pages.some(calls) ? "pages" : l[0]; }
 
 // What waits in the main pages is counted beside "Todos", and is not in this list: here is the way to it.
 const several = (n, one, more) => (n ? `${n} ${n === 1 ? one : more}` : "");
+const dot = d => (d.later ? el("span", { className: "dot", role: "img", "aria-label": "mudou", title: "Mudou desde a última vez que você olhou" }) : null);
+const agora = nowView({ el, fill, when, book: d => app.book(ref(d)), seen: d => app.saw(ref(d), null), there: () => !at && sight() === "now" && !document.hidden && document.hasFocus(),
+  picture: (d, f) => { const i = el("img", { src: `file/${keyOf(d)}/${d.n}/${f.split("/").map(encodeURIComponent).join("/")}`, alt: "" }); return el("button", { className: "zoom", "aria-label": "Ampliar a imagem", onclick: () => enlarge(i.src, "") }, i); },
+  paint(d, page) { const f = page.cover || page.parts.flatMap(p => p.items).find(i => i.picture)?.picture; if (page.color) paint(paintOf(solid(page.color))); else if (f && !/\.svg$/i.test(f)) paintWith(`file/${keyOf(d)}/${d.n}/${f.split("/").map(encodeURIComponent).join("/")}`, () => sight() === "now" && nowNow()?.project === d.project); else paint({ h: ownHue(d), c: .05 }); } });
+const solid = color => { const c = document.createElement("canvas"), g = c.getContext("2d"); c.width = c.height = 1; g.fillStyle = color; g.fillRect(0, 0, 1, 1); return c; };
+const nowRows = () => (scope() || !nows().length ? null : el("div", { className: "nows" }, ...nows().map(d => el("button", { onclick: () => goTo(keyOf(d)) }, el("span", { className: "from" }, `Agora em ${d.project}, ${when(d.at)}`), el("strong", {}, d.title), dot(d)))));
 function mains() {
   const l = scope() ? [] : all.filter(d => d.main && waiting(d)); if (!l.length) return null;
   return el("div", { className: "mains" }, ...l.map(d => { const q = d.questions.filter(q => !answerTo(d, q)).length; return el("button", { onclick: () => goTo(keyOf(d)) }, `${d.project}: ${[several(q, "pergunta", "perguntas"), several(waiting(d) - q, "novidade", "novidades")].filter(Boolean).join(" e ")} na página principal`); }));
 }
 let order = [];
 function draw() {
-  rail(); if (home.folder && sight() === "main") { order = []; drawMain(mainNow()); return; } leaveMain();
+  rail(); const side = home.folder ? sight() : ""; if (side !== "now") agora.leave(); if (side !== "main") leaveMain();
+  if (side === "now") { order = []; agora.draw(nowNow()); return; } if (side === "main") { order = []; drawMain(mainNow()); return; }
   const mine = all.filter(d => !d.main && (!project || d.project === project)), fresh = mine.filter(d => d.isNew).sort((a, b) => b.weight - a.weight || b.at.localeCompare(a.at)), owed = mine.filter(owes), old = mine.filter(d => !calls(d)), wall = $("#home");
   if (!home.folder) { fill(wall, welcome()); letterAll(); paintFor(null); return; }
   if (!mine.length) { fill(wall, el("div", { className: "empty" }, sign("Nada foi entregue ainda"), el("p", {}, "No alto da janela, em “Pasta e agente”, copie as instruções do agente e cole no CLAUDE.md do seu projeto. A partir daí, o que o agente entregar aparece aqui sozinho. O comando que ele usa:"), el("code", {}, 'lume deliver pasta-da-pagina --title "O que é"'))); letterAll(); paintFor(null); return; }
   order = [...fresh, ...owed, ...old]; const d = order.find(x => keyOf(x) === shown) || order[0], several = order.length > 1; shown = keyOf(d);
   const shelf = (name, list, className, ...more) => (list.length && several ? el("section", { className: "shelf" }, el("header", {}, el("h2", {}, name), ...more), el("div", { className }, ...list.map(piece))) : null);
-  fill(wall, el("section", { className: several ? "show" : "show alone" }, ...hero(d)), mains(),
+  fill(wall, el("section", { className: several ? "show" : "show alone" }, ...hero(d)), nowRows(), mains(),
     shelf("Desde a última vez que você olhou", fresh, "wall fresh", el("button", { className: "bare", onclick: () => app.seenAll(fresh.map(({ project, id, n }) => ({ project, id, n }))) }, "Marcar tudo como visto")), shelf("Esperando a sua resposta", owed, "wall"), shelf(fresh.length || owed.length ? "Já vistas" : "Todas já vistas", old, "wall"));
   letterAll(); paintFor(d);
 }
 addEventListener("keydown", e => {
   if (at || !home.folder || e.target.matches?.("textarea, select, input") || e.ctrlKey || e.altKey || e.metaKey || document.querySelector("#menu:popover-open, #news:popover-open, #far[open]")) return; const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!step) return;
-  if (sight() === "main") { stepChapter(step); return; } const next = order[order.findIndex(d => keyOf(d) === shown) + step]; if (!next) return; e.preventDefault(); document.querySelector(`.piece[data-key="${keyOf(next)}"] .pic`)?.focus({ focusVisible: true, preventScroll: true }); put(next);
+  if (sight() === "now") return; if (sight() === "main") { stepChapter(step); return; } const next = order[order.findIndex(d => keyOf(d) === shown) + step]; if (!next) return; e.preventDefault(); document.querySelector(`.piece[data-key="${keyOf(next)}"] .pic`)?.focus({ focusVisible: true, preventScroll: true }); put(next);
 });
 document.fonts.load("800 40px Archivo").then(letterAll); let wideness = 0; addEventListener("resize", () => { cancelAnimationFrame(wideness); wideness = requestAnimationFrame(() => { letterAll(); if (at) fitBar(); else if (!$("#menu:popover-open")) rail(); }); });
 
@@ -255,7 +265,7 @@ $("#talk").addEventListener("scroll", inSight, { capture: true, passive: true })
 const place = () => { if (at) { const { x, y, width, height } = $("#stage").getBoundingClientRect(); const s = document.documentElement.style; app.place({ x, y, width, height, round: !wide, h: +s.getPropertyValue("--h") || 0, c: +s.getPropertyValue("--c") || 0 }); } };
 new ResizeObserver(place).observe($("#stage"));
 // Only what changed is drawn again, so a delivery that arrives does not take the words you are writing.
-let last = ""; const take = s => { const was = new Set(all.filter(d => d.isNew).map(d => keyOf(d) + d.n)); last = JSON.stringify(s) + JSON.stringify(at); all = s.list; said = s.said; home = s; if ($("#news").matches(":popover-open")) news(); for (const [k] of books) if (!all.some(d => d.main && k.startsWith(`${keyOf(d)}/`))) books.delete(k); if (project && !all.some(d => d.project === project)) project = ""; if (!document.hasFocus() && all.some(d => d.isNew && !was.has(keyOf(d) + d.n))) shown = ""; };
+let last = ""; const take = s => { const was = new Set(all.filter(d => d.isNew).map(d => keyOf(d) + d.n)); last = JSON.stringify(s) + JSON.stringify(at); all = s.list; said = s.said; home = s; if ($("#news").matches(":popover-open")) news(); for (const [k] of books) if (!all.some(d => d.main && k.startsWith(`${keyOf(d)}/`))) books.delete(k); if (project && !projects().includes(project)) project = ""; if (!document.hasFocus() && all.some(d => d.isNew && !was.has(keyOf(d) + d.n))) shown = ""; };
 let kept = null; // the folder whose words are in the hand
 async function load() { const s = await app.all(); if (!s.folder) kept = null; else if (s.folder !== kept) { const h = await app.halves(); kept = s.folder; fill($("#talk")); for (const m of [drafts, picks, remarks]) m.read(h[m.kind]); } if (JSON.stringify(s) + JSON.stringify(at) === last) return; take(s); if (at && !home.folder) { leave(); return; } if (at) { bar(); const f = document.activeElement?.matches?.("#talk textarea"); talk(); if (f) { const back = () => $("#talk textarea")?.focus(); if (document.hasFocus()) back(); else addEventListener("focus", back, { once: true }); } } else draw(); } // taken while the person writes elsewhere, the keyboard would cut an accent from its letter
 app.on("changed", load); app.on("named", ({ place, names }) => { if (!at || place !== `${at.project}/${at.id}/${at.n}`) return; for (const x of names) called.set(`${place}/${x.key}`, x); talk(); }); app.on("sound", () => { new Audio("sound.wav").play().catch(e => console.error("no sound:", e.message)); });

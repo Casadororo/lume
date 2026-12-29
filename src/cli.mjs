@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { RULES } from "./agent.mjs";
-import { GUIDE } from "./book.mjs";
+import { GUIDE, NOW_GUIDE } from "./book.mjs";
 import { Store, slug } from "./store.mjs";
 import { prefs } from "./where.mjs";
 
@@ -22,6 +22,8 @@ const HELP = `lume: deliver something for the person to look at, and read what t
       --quiet            it is counted as new, without the sound (for a small repair)
   lume main <folder>     the main page of the project, which stays and grows: chapters, pieces, questions, decisions.
                          lume main --help shows what its main.json holds
+  lume now <folder>      the page "Agora" of the project: where the product is, what is being made now and what comes next, for the person to
+                         read. It changes many times a day, without a sound. lume now --help shows what its now.json holds
   lume notify "..."      a word to the person, with a sound and a number on the icon: when you need them, or something long has ended.
                          A delivery already gives one by itself. --id name opens that delivery
   lume feedback          the new comments and answers, then marks them read (--peek does not mark, --all shows every one)
@@ -56,9 +58,12 @@ try {
     weight: { type: "string" }, project: { type: "string" }, peek: { type: "boolean" }, quiet: { type: "boolean" }, all: { type: "boolean" }, version: { type: "boolean", short: "v" }, help: { type: "boolean", short: "h" } } });
   if (o.version) console.log(JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
   else if (what === "main" && (o.help || !from)) console.log(GUIDE);
+  else if (what === "now" && (o.help || !from)) console.log(NOW_GUIDE);
   else if (o.help || !what) console.log(HELP);
   else if (more.length) throw new Error(`one folder at a time, and words with spaces in quotes: ${more.join(" ")}`);
-  else if (what === "deliver" || what === "main") {
+  else if (what === "now") { // read when the person looks, so it wakes nobody
+    const d = new Store().deliver({ project: project(o.project), from, page: "now" }); console.log(d.same ? `Nothing changed: the page "Agora" of ${d.project} is still version ${d.n}` : `The page "Agora" of ${d.project} is now version ${d.n}`);
+  } else if (what === "deliver" || what === "main") {
     const d = new Store().deliver({ ...o, project: project(o.project), from, main: what === "main" });
     console.log(d.same ? `Nothing changed: ${d.project}/${d.id} is still version ${d.n}` : `Delivered: ${d.project}/${d.id}, version ${d.n}`); if (!d.same) wake();
   } else if (what === "notify") {
@@ -67,7 +72,7 @@ try {
     const s = new Store(), p = project(o.project), f = s.fresh(p), l = o.all ? s.feedback(p) : f.items;
     process.stdout.write(`${l.length ? s.words(p, l) : `Nothing ${o.all ? "" : "new "}was said about ${p}`}\n`, e => { if (!e && !o.all && !o.peek) f.mark(); }); // read only when it was told
   } else if (what === "list") {
-    const l = new Store().list().filter(d => !o.project || d.project === o.project);
+    const s = new Store(), l = [...s.list(), ...s.nows()].sort((a, b) => b.at.localeCompare(a.at)).filter(d => !o.project || d.project === o.project);
     console.log(l.map(d => `${d.at.slice(0, 16)}  ${d.project}/${d.id} v${d.n}  ${d.title}`).join("\n") || "Nothing was delivered yet");
   } else if (what === "open") {
     start();
